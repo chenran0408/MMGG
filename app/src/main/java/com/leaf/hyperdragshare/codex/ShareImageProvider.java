@@ -273,7 +273,8 @@ public final class ShareImageProvider extends ContentProvider {
             if (image != null) {
                 // Only accept an image already staged by this provider, never an arbitrary file URI.
                 try (InputStream input = new FileInputStream(resolveFile(image))) {
-                    entry = store.addImage(input, getType(image));
+                    entry = store.addImage(input, getType(image),
+                            extras.getBoolean(StashClient.EXTRA_NODE_THUMBNAIL));
                 }
             } else {
                 String text = extras.getString(StashClient.EXTRA_TEXT);

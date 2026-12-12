@@ -456,6 +456,18 @@ internal fun portalSettingEntries(
             enabled = enabled,
         )
     }
+    row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站",
+        summary = "单指拖拽时在顶部显示超级岛，松手存入中转站",
+        keywords = "超级岛 岛 拖拽 存入",
+    ) { title, summary, enabled ->
+        SwitchPreference(
+            title = title,
+            summary = summary,
+            checked = settings.stashIslandEnabled,
+            onCheckedChange = { checked -> persist { _ -> setStashIslandEnabled(checked) } },
+            enabled = enabled,
+        )
+    }
     val openStash = { StashOverlayPanel.show(context); Unit }
     navigationRow("stash.open", "打开侧边中转站", SettingModule.PORTAL, "中转站",
         summary = "临时收集图文，按住内容拖出",

@@ -3,6 +3,12 @@ package com.leaf.hyperdragshare.codex
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,22 +61,24 @@ internal fun StashImage(
             failed = true
         }
     }
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap!!.asImageBitmap(),
-            contentDescription = "中转站图片",
-            contentScale = contentScale,
-            modifier = modifier,
-        )
-    } else {
-        Box(
-            modifier = modifier,
-            contentAlignment = Alignment.Center,
-        ) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = "中转站图片",
+                contentScale = contentScale,
+                modifier = Modifier.matchParentSize(),
+            )
+        } else {
             Text(
                 text = if (failed) "图片无法预览" else "正在加载图片…",
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
+        }
+        if (entry.nodeThumbnail) {
+            Text("缩略图", Modifier.align(Alignment.BottomStart).padding(4.dp)
+                .background(Color.Black.copy(alpha = 0.76f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 5.dp, vertical = 2.dp), color = Color.White, fontSize = 11.sp)
         }
     }
 }

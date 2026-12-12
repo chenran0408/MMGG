@@ -151,6 +151,11 @@ final class DragShareController {
     private volatile boolean destroyed;
     private volatile long rootDownTime = -1L;
     private volatile boolean fallbackPress;
+    private float rootStartX;
+    private float rootStartY;
+    private long movedRootDownTime = -1L;
+    private StashIslandOverlay island;
+    private boolean islandHover;
     private volatile long releasedRootDownTime = -1L;
     private volatile long pressHandoffTime = -1L;
     private volatile long pressPipelineDownTime = -1L;
@@ -507,6 +512,7 @@ final class DragShareController {
         detachPendingImagePreviewForPromotion();
         pressHandoffTime = -1L;
         pressPipelineDownTime = -1L;
+        movedRootDownTime = -1L;
         showOnMain(payload, x, y, loadedSettings, down, true);
         activeImageDragStartedFromPreview = active && session != null && session.payload == payload;
         String source = fallbackPress ? "miui" : "root";
@@ -744,6 +750,8 @@ final class DragShareController {
             pressPipelineDownTime = -1L;
         }
         long downTime = rootDownTime;
+        Session terminalOwner = active && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
+                ? session : null;
         if (action != MotionEvent.ACTION_MOVE) {
             gestureTrace.samplePointerReceived(action, x, y, eventTime, source, () -> active);
         }
@@ -754,6 +762,14 @@ final class DragShareController {
             if (physicalInput && action == MotionEvent.ACTION_DOWN) {
                 // Advance ownership once, when the selected physical stream starts a new gesture.
                 rootOperationGeneration++;
+                rootStartX = x;
+                rootStartY = y;
+                movedRootDownTime = -1L;
+            } else if (action == MotionEvent.ACTION_MOVE && "root".equals(source)
+                    && downTime >= 0 && movedRootDownTime != downTime
+                    && Math.hypot(x - rootStartX, y - rootStartY) > android.view.ViewConfiguration.get(context).getScaledTouchSlop()) {
+                movedRootDownTime = downTime;
+                if (active) showIslandForDrag();
             }
             if (GestureDiagnostics.enabled()) {
                 try {
@@ -784,6 +800,8 @@ final class DragShareController {
                                 source + "_pending_preview_terminal");
                     }
                 } else {
+                    if (physicalInput && active && session != null && (session.rootDownTime != downTime
+                            || (terminalOwner != null && session != terminalOwner))) return;
                     handleMotionOnMain(action, x, y, eventTime, source, beforeFinish);
                 }
             } finally {
@@ -990,6 +1008,7 @@ final class DragShareController {
             updatePreviewPosition(initialX, initialY, reuseAttachedPreview);
             if (!reuseAttachedPreview) showPreviewOverlay();
             active = true;
+            showIslandForDrag();
             traceDiagnostic("DRAG_START", "preview_attached", "DRAGGING");
             OperationTrace.event(operation, "show", "accepted");
             OperationTrace.event(operation, "preview", "attached");
@@ -1133,9 +1152,9 @@ final class DragShareController {
                 if (isCircleStyle() && circleMenuView != null && circleMenuParams != null) {
                     circleMenuView.setVisibility(View.VISIBLE);
                     windowManager.addView(circleMenuView, circleMenuParams);
-                    updateCirclePointer(lastX, lastY);
+                    if (!islandHover) updateCirclePointer(lastX, lastY);
                 }
-                if (!isCircleStyle() && shouldShowSimpleMenu(lastX, lastY)) {
+                if (!islandHover && !isCircleStyle() && shouldShowSimpleMenu(lastX, lastY)) {
                     showMenuOnMain();
                 }
                 log("preview shown kind=" + payload.kind
@@ -1583,9 +1602,25 @@ final class DragShareController {
                 log("gesture finished source=" + source
                         + " point=" + Math.round(x) + "," + Math.round(y)
                         + " menu=" + menuShown);
-                finishGestureOnMain(true, beforeFinish, source + "_up");
+                boolean islandDrop = "root".equals(source) && island != null && session != null
+                        && session.rootDownTime == rootDownTime && island.accepts(x, y);
+                finishGestureOnMain(true, beforeFinish, source + "_up", islandDrop);
             }
         } else handlePointerOnMain(x, y);
+    }
+
+    private void showIslandForDrag() {
+        if (!settings.stashIslandEnabled || fallbackPress || session == null
+                || movedRootDownTime < 0 || session.rootDownTime != movedRootDownTime
+                || rootDownTime != movedRootDownTime || activeImageDragStartedFromPreview
+                || windowPolicy.windowType != OverlayWindowPolicy.portal().windowType) return;
+        CapturedContent payload = session.payload;
+        if (payload.isImage() && payload.imageOrigin != CapturedContent.ImageOrigin.NODE_THUMBNAIL
+                && payload.imageOrigin != CapturedContent.ImageOrigin.PORTAL_MEDIA
+                && payload.imageOrigin != CapturedContent.ImageOrigin.REFERENCED_MEDIA) return;
+        int trigger = isCircleStyle() ? circleTriggerPx() : Math.max(dp(settings.edgeTriggerDp), dp(MENU_TRIGGER_DP));
+        island = StashIslandOverlay.show(context, windowManager, overlayParams(0, 0, "DragShare stash island"),
+                configuredSimpleMenuPosition, trigger);
     }
 
     private void handlePointerOnMain(float x, float y) {
@@ -1595,7 +1630,17 @@ final class DragShareController {
         try {
             lastX = x;
             lastY = y;
+            islandHover = island != null && island.update(x, y);
             updatePreviewPosition(x, y);
+            if (islandHover) {
+                stopEdgeScroll();
+                selectedTarget = null;
+                updateCirclePendingEdge(CircleMenuGeometry.EDGE_NONE);
+                if (isCircleStyle()) hideCircleMenu();
+                else hideLinearMenu();
+                if (glowView != null) glowView.setPullProgress(0f, 0.5f);
+                return;
+            }
             updatePortalPullEffect(x, y);
             updateGestureMenuPosition(x, y);
             if (isCircleStyle()) {
@@ -2037,6 +2082,7 @@ final class DragShareController {
     }
 
     private void updateSelectedTarget(float x, float y) {
+        if (islandHover) return;
         if (isCircleStyle()) {
             ShareTarget hit = circleMenuView == null ? null : circleMenuView.hitTest(x, y);
             selectedTarget = hit;
@@ -2126,14 +2172,19 @@ final class DragShareController {
     }
 
     private void finishGestureOnMain(boolean allowShare, Runnable afterDeactivate, String reason) {
+        finishGestureOnMain(allowShare, afterDeactivate, reason, false);
+    }
+
+    private void finishGestureOnMain(boolean allowShare, Runnable afterDeactivate, String reason, boolean islandDrop) {
         if (!active) {
             traceDiagnostic("TERMINAL_WITHOUT_DRAG", reason, null);
             if (afterDeactivate != null) afterDeactivate.run();
             return;
         }
         Session finished = session;
-        ShareTarget target = selectedTarget;
-        if (allowShare && menuShown) {
+        ShareTarget target = islandDrop ? ShareTargetRepository.stashTarget(context) : selectedTarget;
+        if (islandHover && !islandDrop) target = null;
+        if (allowShare && !islandDrop && !islandHover && menuShown) {
             updateSelectedTarget(lastX, lastY);
             target = selectedTarget;
         }
@@ -2341,6 +2392,7 @@ final class DragShareController {
     }
 
     private void placePreview(int nextX, int nextY, boolean attached) {
+        if (islandHover) nextY = Math.max(nextY, island.bottom() + dp(8));
         if (GestureMath.samePosition(previewParams.x, previewParams.y, nextX, nextY)) return;
         previewParams.x = nextX;
         previewParams.y = nextY;
@@ -2448,6 +2500,11 @@ final class DragShareController {
     }
 
     private void removeGestureViews(boolean animatePreviewExit, boolean acceptedTarget) {
+        if (island != null) {
+            island.close();
+            island = null;
+        }
+        islandHover = false;
         traceDiagnostic("WINDOW_CLEANUP", animatePreviewExit ? "preview_exit_animation" : "remove_views",
                 active ? "DRAGGING" : "CLEANUP");
         cancelStaleInputWatchdog();

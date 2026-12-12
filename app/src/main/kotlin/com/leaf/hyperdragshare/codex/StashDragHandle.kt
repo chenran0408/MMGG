@@ -86,6 +86,7 @@ internal suspend fun startStashDrag(view: View, entries: List<StashStore.Entry>,
     background: Int, startDrag: (View, ClipData, View.DragShadowBuilder, Int) -> Boolean,
     isHeld: () -> Boolean) {
     if (entries.isEmpty() || !isHeld()) return
+    val hasThumbnail = entries.any { it.nodeThumbnail }
     val hasImages = entries.any { it.kind == StashStore.KIND_IMAGE }
     if (hasImages && entries.any { it.kind == StashStore.KIND_TEXT }) {
         Toast.makeText(view.context, "文字和图片请分别选取后拖出", Toast.LENGTH_LONG).show()
@@ -142,8 +143,8 @@ internal suspend fun startStashDrag(view: View, entries: List<StashStore.Entry>,
         }
         val preview = when {
             hasImages -> thumbnail?.let {
-                imagePreview(view.context, it, entries.size, density, foreground, background)
-            } ?: textPreview(if (entries.size > 1) "${entries.size} 张（预览不可用）" else "图片（预览不可用）")
+                imagePreview(view.context, it, entries.size, hasThumbnail, density, foreground, background)
+            } ?: textPreview(if (hasThumbnail) "缩略图（预览不可用）" else if (entries.size > 1) "${entries.size} 张（预览不可用）" else "图片（预览不可用）")
             entries.size > 1 -> textPreview("${entries.size} 项内容")
             else -> textPreview(entries.first().text.orEmpty())
         }
@@ -185,7 +186,7 @@ private fun decodeDragThumbnail(file: File): Bitmap {
     }
 }
 
-private fun imagePreview(context: Context, bitmap: Bitmap, count: Int, density: Float,
+private fun imagePreview(context: Context, bitmap: Bitmap, count: Int, hasThumbnail: Boolean, density: Float,
     foreground: Int, background: Int): View {
     val width = (200 * density).toInt()
     val height = (120 * density).toInt()
@@ -197,9 +198,13 @@ private fun imagePreview(context: Context, bitmap: Bitmap, count: Int, density: 
             setImageBitmap(bitmap)
             contentDescription = "中转站图片拖动预览"
         }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        if (count > 1) {
+        if (count > 1 || hasThumbnail) {
             val badge = TextView(context).apply {
-                text = "${count} 张"
+                text = when {
+                    count == 1 -> "缩略图"
+                    hasThumbnail -> "$count 张 · 含缩略图"
+                    else -> "$count 张"
+                }
                 textSize = 12f
                 setTextColor(foreground)
                 this.background = GradientDrawable().apply {

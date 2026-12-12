@@ -32,7 +32,7 @@ class SettingsCatalogNavigationTest {
 
     @Test
     fun actualGestureCatalogEntriesMapExactlyOnceAndKeepSearchFocusDestination() {
-        val entries = productionGestureEntries()
+        val entries = productionEntries(SettingModule.GESTURES)
         val assignedGroups = GESTURE_SETTING_CATEGORIES.flatMap { it.groups }
         assertEquals(SettingModule.GESTURES.groups.toSet(), assignedGroups.toSet())
         assertEquals(assignedGroups.size, assignedGroups.distinct().size)
@@ -131,7 +131,17 @@ class SettingsCatalogNavigationTest {
         content = {},
     )
 
-    private fun productionGestureEntries(): List<SettingEntry> {
+    @Test fun islandSearchLocatesTheStashSwitch() {
+        val entries = productionEntries(SettingModule.PORTAL)
+        val island = entries.single { it.id == "stash.island" }
+        assertEquals("中转站", island.group)
+        for (query in listOf("超级岛", "岛")) {
+            assertTrue(island.matches(query))
+            assertNotNull(settingsFocusTarget(settingEntryListKeys(entries), island.id))
+        }
+    }
+
+    private fun productionEntries(module: SettingModule): List<SettingEntry> {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         val composeView = ComposeView(activity)
@@ -139,8 +149,11 @@ class SettingsCatalogNavigationTest {
         try {
             activity.setContentView(composeView)
             composeView.setContent {
-                val entries = gestureSettingEntries(activity, onManageTargets = {})
-                SideEffect { captured.set(entries.filter { it.module == SettingModule.GESTURES }) }
+                val entries = if (module == SettingModule.PORTAL) {
+                    portalSettingEntries(activity, DragShareSettings.readLocal(activity), true, true, false,
+                        {}, {}, {}, {}, {}, {}, {}, {}, { error("Unexpected save") })
+                } else gestureSettingEntries(activity, onManageTargets = {})
+                SideEffect { captured.set(entries.filter { it.module == module }) }
             }
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (System.nanoTime() < deadline && captured.get() == null) {

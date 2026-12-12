@@ -1,0 +1,154 @@
+package com.leaf.hyperdragshare.codex;
+
+import android.animation.ValueAnimator;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
+import android.os.PowerManager;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.view.WindowMetrics;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+/** One passive Portal window. Only the Root stream supplies pointer coordinates. */
+final class StashIslandOverlay extends FrameLayout implements DisplayManager.DisplayListener {
+    private final WindowManager windows;
+    private final DisplayManager displays;
+    private final TextView label;
+    private final StashIslandGeometry geometry;
+    private final Rect displayBounds;
+    private final int rotation;
+    private final int displayId;
+    private boolean mounted;
+    private int zone = -1;
+
+    static StashIslandOverlay show(Context context, WindowManager windows, WindowManager.LayoutParams params,
+                                   int position, int trigger) {
+        if (!unlocked(context)) return null;
+        WindowMetrics metrics = windows.getCurrentWindowMetrics();
+        float density = context.getResources().getDisplayMetrics().density;
+        StashIslandGeometry geometry = StashIslandGeometry.compute(metrics, density, position, trigger);
+        if (geometry == null) return null;
+        Rect target = geometry.target;
+        StashIslandOverlay island = new StashIslandOverlay(context, windows, geometry, metrics.getBounds());
+        params.gravity = Gravity.TOP | Gravity.LEFT;
+        params.setFitInsetsTypes(0);
+        params.x = target.left - metrics.getBounds().left;
+        params.y = target.top - metrics.getBounds().top;
+        params.width = target.width();
+        params.height = target.height();
+        try {
+            windows.addView(island, params);
+        } catch (WindowManager.BadTokenException | WindowManager.InvalidDisplayException | SecurityException error) {
+            DragShareLog.w("DragShare/Island", "Unable to attach Portal island", error);
+            return null;
+        }
+        island.mounted = true;
+        island.displays.registerDisplayListener(island, null);
+        return island;
+    }
+
+    private StashIslandOverlay(Context context, WindowManager windows, StashIslandGeometry geometry, Rect bounds) {
+        super(context);
+        this.windows = windows;
+        this.geometry = geometry;
+        displayBounds = new Rect(bounds);
+        displays = context.getSystemService(DisplayManager.class);
+        Display display = windows.getDefaultDisplay();
+        displayId = display.getDisplayId();
+        rotation = display.getRotation();
+        GradientDrawable capsule = new GradientDrawable();
+        capsule.setCornerRadius(geometry.target.height() / 2f);
+        capsule.setColor(0xff151518);
+        setBackground(capsule);
+        label = new TextView(context);
+        label.setGravity(Gravity.CENTER);
+        label.setTextColor(Color.WHITE);
+        label.setTextSize(15);
+        label.setSingleLine();
+        label.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        addView(label, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+        render(0);
+    }
+
+    private static boolean unlocked(Context context) {
+        return context.getSystemService(PowerManager.class).isInteractive()
+                && !context.getSystemService(KeyguardManager.class).isKeyguardLocked();
+    }
+
+    private void render(int next) {
+        if (zone == next) return;
+        boolean animate = zone >= 0 && ValueAnimator.areAnimatorsEnabled();
+        zone = next;
+        label.setText(zone == 2 ? "松手存入" : "拖入中转站");
+        float scale = zone == 2 ? 1f : zone == 1 ? .96f : .90f;
+        float opacity = zone == 2 ? 1f : zone == 1 ? .94f : .78f;
+        label.animate().cancel();
+        animate().cancel();
+        if (animate) {
+            label.animate().scaleX(scale).scaleY(scale).setDuration(140).start();
+            animate().alpha(opacity).setDuration(140).start();
+        } else {
+            label.setScaleX(scale);
+            label.setScaleY(scale);
+            setAlpha(opacity);
+        }
+    }
+
+    boolean update(float x, float y) {
+        if (!mounted || !isShown() || getWindowVisibility() != VISIBLE || !isLaidOut()) return false;
+        render(geometry.zone(x, y));
+        return zone > 0;
+    }
+
+    boolean accepts(float x, float y) {
+        return update(x, y) && zone == 2 && currentDisplay() && unlocked(getContext());
+    }
+
+    int bottom() { return geometry.target.bottom; }
+
+    private boolean currentDisplay() {
+        Display display = windows.getDefaultDisplay();
+        if (display.getDisplayId() != displayId || display.getRotation() != rotation
+                || display.getState() != Display.STATE_ON) return false;
+        WindowMetrics current = windows.getCurrentWindowMetrics();
+        return displayBounds.equals(current.getBounds())
+                && current.getWindowInsets().isVisible(WindowInsets.Type.statusBars());
+    }
+
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        if (!insets.isVisible(WindowInsets.Type.statusBars())) {
+            setVisibility(INVISIBLE);
+            post(this::close);
+        }
+        return insets;
+    }
+
+    @Override protected void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        setVisibility(INVISIBLE);
+        post(this::close);
+    }
+
+    @Override public void onDisplayChanged(int id) {
+        if (mounted && id == displayId && (!currentDisplay() || !unlocked(getContext()))) close();
+    }
+    @Override public void onDisplayRemoved(int id) { if (id == displayId) close(); }
+    @Override public void onDisplayAdded(int id) {}
+
+    void close() {
+        if (!mounted) return;
+        mounted = false;
+        displays.unregisterDisplayListener(this);
+        label.animate().cancel();
+        animate().cancel();
+        windows.removeViewImmediate(this);
+    }
+}

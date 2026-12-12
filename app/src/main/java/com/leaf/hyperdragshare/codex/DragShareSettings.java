@@ -120,7 +120,7 @@ public final class DragShareSettings {
 
     static final String METHOD_GET_SETTINGS = "get_settings";
 
-    private static final String PREFS_NAME = "drag_share_settings";
+    static final String PREFS_NAME = "drag_share_settings";
     private static final String KEY_COLOR_MODE = "color_mode";
     private static final String KEY_CONTENT_CAPTURE_MODE = "content_capture_mode";
     private static final String KEY_UI_STYLE = "ui_style";
@@ -137,6 +137,7 @@ public final class DragShareSettings {
     private static final String KEY_SIMPLE_MENU_EDGE_DISTANCE = "simple_menu_edge_distance_dp";
     private static final String KEY_ICON_OPACITY = "icon_opacity_percent";
     private static final String KEY_MODERN_BLUR_RADIUS = "modern_blur_radius_dp";
+    static final String KEY_STASH_ISLAND = "stash_island_enabled";
     private static final String KEY_MODERN_NATIVE_GLASS = "modern_native_glass_enabled";
     private static final String KEY_MODERN_GLASS_OPACITY = "modern_glass_opacity_percent";
     private static final String KEY_CLOSE_MENU_WHEN_POINTER_LEAVES = "close_menu_when_pointer_leaves";
@@ -173,6 +174,7 @@ public final class DragShareSettings {
     public final int simpleMenuEdgeDistanceDp;
     public final int iconOpacityPercent;
     public final int modernBlurRadiusDp;
+    public final boolean stashIslandEnabled;
     public final boolean modernNativeGlassEnabled;
     public final int modernGlassOpacityPercent;
     public final boolean closeMenuWhenPointerLeaves;
@@ -652,7 +654,7 @@ public final class DragShareSettings {
             Set<String> manualGamePackages) {
         this(colorMode, uiStyle, edgeTriggerDp, scrollSpeedDpPerSecond, blockBackgroundScroll, textSharingEnabled, imageSharingEnabled, simpleMenuPosition, simpleMenuOpacityPercent, simpleMenuCornerRadiusDp, simpleMenuEdgeDistanceDp, iconOpacityPercent, closeMenuWhenPointerLeaves, hiddenTargetKeys, targetOrder, contentCaptureMode, accessibilityLandscapeRecognitionEnabled, accessibilityBlacklistedPackages, accessibilityLongPressTimeoutMillis, accessibilityRecognitionSensitivityPercent, modernBlurRadiusDp, modernGlassOpacityPercent, logLevel, logDestination, pauseAutomaticInGames, manualGamePackages,
                 DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
-                DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE, true);
+                DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE, true, true);
     }
 
     public DragShareSettings(
@@ -684,7 +686,9 @@ public final class DragShareSettings {
             Set<String> manualGamePackages,
             int twoFingerLongPressTimeoutMillis,
             boolean disableSingleFingerInLandscape,
-            boolean modernNativeGlassEnabled) {
+            boolean modernNativeGlassEnabled,
+            boolean stashIslandEnabled) {
+        this.stashIslandEnabled = stashIslandEnabled;
         this.modernNativeGlassEnabled = modernNativeGlassEnabled;
         this.colorMode = colorMode == COLOR_DARK || colorMode == COLOR_SYSTEM
                 ? colorMode : COLOR_LIGHT;
@@ -783,6 +787,7 @@ public final class DragShareSettings {
         private int simpleMenuEdgeDistanceDp;
         private int iconOpacityPercent;
         private int modernBlurRadiusDp;
+        private boolean stashIslandEnabled;
         private boolean modernNativeGlassEnabled;
         private int modernGlassOpacityPercent;
         private boolean closeMenuWhenPointerLeaves;
@@ -814,6 +819,7 @@ public final class DragShareSettings {
             simpleMenuEdgeDistanceDp = source.simpleMenuEdgeDistanceDp;
             iconOpacityPercent = source.iconOpacityPercent;
             modernBlurRadiusDp = source.modernBlurRadiusDp;
+            stashIslandEnabled = source.stashIslandEnabled;
             modernNativeGlassEnabled = source.modernNativeGlassEnabled;
             modernGlassOpacityPercent = source.modernGlassOpacityPercent;
             closeMenuWhenPointerLeaves = source.closeMenuWhenPointerLeaves;
@@ -903,6 +909,11 @@ public final class DragShareSettings {
 
         public Builder setIconOpacityPercent(int value) {
             iconOpacityPercent = value;
+            return this;
+        }
+
+        public Builder setStashIslandEnabled(boolean value) {
+            stashIslandEnabled = value;
             return this;
         }
 
@@ -1015,7 +1026,7 @@ public final class DragShareSettings {
                     pauseAutomaticInGames,
                     manualGamePackages,
                     twoFingerLongPressTimeoutMillis,
-                    disableSingleFingerInLandscape, modernNativeGlassEnabled);
+                    disableSingleFingerInLandscape, modernNativeGlassEnabled, stashIslandEnabled);
         }
     }
 
@@ -1122,7 +1133,8 @@ public final class DragShareSettings {
                         DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS),
                 preferences.getBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                         DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE),
-                preferences.getBoolean(KEY_MODERN_NATIVE_GLASS, true));
+                preferences.getBoolean(KEY_MODERN_NATIVE_GLASS, true),
+                preferences.getBoolean(KEY_STASH_ISLAND, true));
     }
 
     /** Export-only switch; not part of the provider settings bundle or hooked processes. */
@@ -1159,6 +1171,7 @@ public final class DragShareSettings {
                 .putInt(KEY_SIMPLE_MENU_EDGE_DISTANCE, simpleMenuEdgeDistanceDp)
                 .putInt(KEY_ICON_OPACITY, iconOpacityPercent)
                 .putInt(KEY_MODERN_BLUR_RADIUS, modernBlurRadiusDp)
+                .putBoolean(KEY_STASH_ISLAND, stashIslandEnabled)
                 .putBoolean(KEY_MODERN_NATIVE_GLASS, modernNativeGlassEnabled)
                 .putInt(KEY_MODERN_GLASS_OPACITY, modernGlassOpacityPercent)
                 .putBoolean(
@@ -1234,6 +1247,7 @@ public final class DragShareSettings {
         result.putInt(KEY_SIMPLE_MENU_EDGE_DISTANCE, simpleMenuEdgeDistanceDp);
         result.putInt(KEY_ICON_OPACITY, iconOpacityPercent);
         result.putInt(KEY_MODERN_BLUR_RADIUS, modernBlurRadiusDp);
+        result.putBoolean(KEY_STASH_ISLAND, stashIslandEnabled);
         result.putBoolean(KEY_MODERN_NATIVE_GLASS, modernNativeGlassEnabled);
         result.putInt(KEY_MODERN_GLASS_OPACITY, modernGlassOpacityPercent);
         result.putBoolean(KEY_CLOSE_MENU_WHEN_POINTER_LEAVES, closeMenuWhenPointerLeaves);
@@ -1343,7 +1357,8 @@ public final class DragShareSettings {
                         DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS),
                 bundle.getBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                         DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE),
-                bundle.getBoolean(KEY_MODERN_NATIVE_GLASS, true));
+                bundle.getBoolean(KEY_MODERN_NATIVE_GLASS, true),
+                bundle.getBoolean(KEY_STASH_ISLAND, true));
     }
 
     public boolean isDarkTheme(Context context) {

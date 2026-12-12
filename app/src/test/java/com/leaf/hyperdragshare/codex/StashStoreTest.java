@@ -42,6 +42,22 @@ public final class StashStoreTest {
         store = new StashStore(context);
     }
 
+    @Test public void thumbnailOriginSurvivesReopenWithoutBecomingText() throws IOException {
+        byte[] data = {1, 2, 3};
+        StashStore.Entry thumbnail = store.addImage(new ByteArrayInputStream(data), "image/png", true);
+        StashStore.Entry legacy = store.addImage(new ByteArrayInputStream(data), "image/png");
+        StashStore.Entry text = store.addText("NODE_THUMBNAIL");
+        assertEquals(null, thumbnail.text);
+        store.close();
+        store = new StashStore(context);
+        assertTrue(store.getEntry(thumbnail.id).nodeThumbnail);
+        assertEquals(null, store.getEntry(thumbnail.id).text);
+        assertFalse(store.getEntry(legacy.id).nodeThumbnail);
+        assertEquals(null, store.getEntry(legacy.id).text);
+        assertFalse(store.getEntry(text.id).nodeThumbnail);
+        assertEquals("NODE_THUMBNAIL", store.getEntry(text.id).text);
+    }
+
     @After
     public void tearDown() {
         if (store != null) {

@@ -11,6 +11,7 @@ final class StashClient {
     static final String METHOD_PUT = "stash_put";
     static final String EXTRA_TEXT = "text";
     static final String EXTRA_IMAGE = "image_uri";
+    static final String EXTRA_NODE_THUMBNAIL = "node_thumbnail";
     static final String RESULT_ID = "id";
 
     private StashClient() {}
@@ -20,6 +21,9 @@ final class StashClient {
         if (content.isImage()) {
             if (stagedImage == null) throw new IOException("图片尚未准备完成");
             input.putParcelable(EXTRA_IMAGE, stagedImage);
+            if (content.imageOrigin == CapturedContent.ImageOrigin.NODE_THUMBNAIL) {
+                input.putBoolean(EXTRA_NODE_THUMBNAIL, true);
+            }
         } else {
             input.putString(EXTRA_TEXT, content.text);
         }

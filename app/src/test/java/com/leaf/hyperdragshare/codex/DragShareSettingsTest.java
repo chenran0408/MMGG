@@ -24,6 +24,28 @@ import java.util.Set;
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest = Config.NONE)
 public final class DragShareSettingsTest {
+    @Test public void islandDefaultsOnAndExplicitOffSurvivesEverySettingsPath() {
+        Context context = RuntimeEnvironment.getApplication();
+        DragShareSettings previous = DragShareSettings.readLocal(context);
+        try {
+            assertTrue(DragShareSettings.defaults().stashIslandEnabled);
+            assertTrue(DragShareSettings.fromBundle(new Bundle()).stashIslandEnabled);
+            context.getSharedPreferences("drag_share_settings", Context.MODE_PRIVATE).edit()
+                    .remove("stash_island_enabled").commit();
+            assertTrue(DragShareSettings.readLocal(context).stashIslandEnabled);
+            DragShareSettings disabled = previous.toBuilder()
+                    .setStashIslandEnabled(false).build();
+            disabled.saveLocal(context);
+            assertFalse(DragShareSettings.readLocal(context).stashIslandEnabled);
+            assertFalse(DragShareSettings.fromBundle(disabled.toBundle()).stashIslandEnabled);
+            assertFalse(disabled.toBuilder().setEdgeTriggerDp(93).build().stashIslandEnabled);
+            disabled.toBuilder().setStashIslandEnabled(true).build().saveLocal(context);
+            assertTrue(DragShareSettings.readLocal(context).stashIslandEnabled);
+        } finally {
+            previous.saveLocal(context);
+        }
+    }
+
     @Test public void landscapeSingleFingerDefaultsOnAndExplicitOffSurvivesEverySettingsPath() {
         Context context = RuntimeEnvironment.getApplication();
         DragShareSettings previous = DragShareSettings.readLocal(context);

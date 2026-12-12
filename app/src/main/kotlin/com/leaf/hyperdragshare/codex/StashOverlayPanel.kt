@@ -50,6 +50,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
@@ -666,6 +667,20 @@ object StashOverlayPanel {
                 })
         }
 
+        @Composable private fun EmptyHint() {
+            val preferences = remember { app.getSharedPreferences(DragShareSettings.PREFS_NAME, Context.MODE_PRIVATE) }
+            var enabled by remember { mutableStateOf(DragShareSettings.readLocal(app).stashIslandEnabled) }
+            DisposableEffect(preferences) {
+                val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                    if (key == DragShareSettings.KEY_STASH_ISLAND) enabled = DragShareSettings.readLocal(app).stashIslandEnabled
+                }
+                preferences.registerOnSharedPreferenceChangeListener(listener)
+                onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+            }
+            Text(if (enabled) "把文字或图片拖到屏幕顶部超级岛，或从分享菜单选择中转站" else "从分享菜单选择中转站",
+                fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        }
+
         @Composable private fun Content() {
             val dark = DragShareSettings.readLocal(app).isDarkThemeInComposition()
             val visibleEntries = if (openedBatchId == null) entries
@@ -775,8 +790,7 @@ object StashOverlayPanel {
                                     if (loading) CircularProgressIndicator()
                                     Text(if (loading) "正在读取中转站" else "中转站还是空的",
                                         fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface)
-                                if (!loading) Text("从分享菜单选择中转站", fontSize = 11.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                    if (!loading) EmptyHint()
                                 }
                             }
                             else -> LazyColumn(Modifier.weight(1f), state = listState,

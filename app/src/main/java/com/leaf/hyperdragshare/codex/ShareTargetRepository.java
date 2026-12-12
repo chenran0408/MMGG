@@ -107,7 +107,7 @@ final class ShareTargetRepository {
         Map<String, ShareTarget> visible = new LinkedHashMap<>();
         if (effective.isTargetVisible(DragShareSettings.TARGET_STASH)) {
             visible.put(DragShareSettings.TARGET_STASH,
-                    ShareTarget.stash(loadBuiltInIcon(context, R.drawable.ic_stash)));
+                    stashTarget(context));
         }
         String copyKey = imagePayload
                 ? DragShareSettings.TARGET_COPY_IMAGE
@@ -246,6 +246,10 @@ final class ShareTargetRepository {
             return new SaveTargetIconDrawable(target.icon, BUILT_IN_ACTION_TILE_COLOR);
         }
         return target.icon;
+    }
+
+    static ShareTarget stashTarget(Context context) {
+        return ShareTarget.stash(loadBuiltInIcon(context, R.drawable.ic_stash));
     }
 
     private static Drawable loadBuiltInIcon(Context context, int resourceId) {

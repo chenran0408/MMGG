@@ -24,6 +24,8 @@ import java.util.regex.Pattern;
 
 /** Persistent text and image entries for the in-app stash. */
 public final class StashStore implements AutoCloseable {
+    // Schema 2 reserves the otherwise unused image text column for this origin only.
+    private static final String THUMBNAIL_MARKER = "NODE_THUMBNAIL";
     public static final String KIND_TEXT = "text";
     public static final String KIND_IMAGE = "image";
 
@@ -83,12 +85,16 @@ public final class StashStore implements AutoCloseable {
 
     /** Copies the image bytes without closing the caller-owned input stream. */
     public Entry addImage(InputStream source, String mime) throws IOException {
+        return addImage(source, mime, false);
+    }
+
+    Entry addImage(InputStream source, String mime, boolean nodeThumbnail) throws IOException {
         String id = UUID.randomUUID().toString();
-        return addImage(source, mime, id, id, 0, System.currentTimeMillis());
+        return addImage(source, mime, id, id, 0, System.currentTimeMillis(), nodeThumbnail);
     }
 
     private Entry addImage(InputStream source, String mime, String id, String batchId, int batchOrder,
-                           long createdAt) throws IOException {
+                           long createdAt, boolean nodeThumbnail) throws IOException {
         Objects.requireNonNull(source, "source");
         String storedMime = normalizeImageMime(mime);
         // A retry can reuse the entry ID while a rolled-back import is removing its copies.
@@ -117,7 +123,7 @@ public final class StashStore implements AutoCloseable {
         ContentValues values = new ContentValues();
         values.put("id", id);
         values.put("kind", KIND_IMAGE);
-        values.putNull("text");
+        values.put("text", nodeThumbnail ? THUMBNAIL_MARKER : null);
         values.put("image_file_name", fileName);
         values.put("mime", storedMime);
         values.put("created_at", createdAt);
@@ -129,7 +135,7 @@ public final class StashStore implements AutoCloseable {
             removeGeneratedFile(imageFile, error);
             throw error;
         }
-        return new Entry(id, KIND_IMAGE, null, fileName, storedMime, createdAt, batchId, batchOrder);
+        return new Entry(id, KIND_IMAGE, values.getAsString("text"), fileName, storedMime, createdAt, batchId, batchOrder);
     }
 
     public List<Entry> listEntries() throws IOException {
@@ -176,7 +182,7 @@ public final class StashStore implements AutoCloseable {
                     try (InputStream source = resolver.openInputStream(uri)) {
                         if (source == null) throw new IOException("无法读取分享的图片");
                         String id = added.isEmpty() ? importId : UUID.randomUUID().toString();
-                        added.add(addImage(source, mime, id, batchId, added.size(), createdAt));
+                        added.add(addImage(source, mime, id, batchId, added.size(), createdAt, false));
                     }
                 }
                 db.setTransactionSuccessful();
@@ -383,7 +389,7 @@ public final class StashStore implements AutoCloseable {
         } catch (SQLiteException error) {
             throw databaseFailure("update stash image format", error);
         }
-        return new Entry(entry.id, entry.kind, entry.text, entry.imageFileName, mime,
+        return new Entry(entry.id, entry.kind, entry.nodeThumbnail ? THUMBNAIL_MARKER : null, entry.imageFileName, mime,
                 entry.createdAt, entry.batchId, entry.batchOrder);
     }
 
@@ -421,6 +427,7 @@ public final class StashStore implements AutoCloseable {
         public final String id;
         public final String kind;
         public final String text;
+        public final boolean nodeThumbnail;
         public final String imageFileName;
         public final String mime;
         public final long createdAt;
@@ -436,7 +443,8 @@ public final class StashStore implements AutoCloseable {
                 long createdAt, String batchId, int batchOrder) {
             this.id = id;
             this.kind = kind;
-            this.text = text;
+            this.text = KIND_TEXT.equals(kind) ? text : null;
+            this.nodeThumbnail = KIND_IMAGE.equals(kind) && THUMBNAIL_MARKER.equals(text);
             this.imageFileName = imageFileName;
             this.mime = mime;
             this.createdAt = createdAt;
