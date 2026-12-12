@@ -311,6 +311,31 @@ public final class PressPreviewHandoffTest {
         }
     }
 
+    @Test public void verifiedOriginalPickCanBeLoadedAfterUpOnlyWhileItsDragWaitsForTarget() throws Exception {
+        DragShareController controller = controller();
+        down(controller, 100L);
+        Bitmap bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+        nativeSession(controller, 100L,
+                CapturedContent.image(bitmap, "test.app", null, true));
+        PressCaptureSource source = new PressCaptureSource(RuntimeEnvironment.getApplication(), null,
+                controller, DragShareSettings.defaults());
+        field(source, "downTime").setLong(source, 100L);
+        try {
+            assertTrue(source.canLoadPortalOriginalForActiveDrag());
+            Object session = field(controller, "session").get(controller);
+            field(session, "pendingTarget").set(session, ShareTarget.copyImageToClipboard(null));
+            field(controller, "active").setBoolean(controller, false);
+            assertTrue(source.canLoadPortalOriginalForActiveDrag());
+            field(session, "cancelled").setBoolean(session, true);
+            assertFalse(source.canLoadPortalOriginalForActiveDrag());
+        } finally {
+            source.stop();
+            controller.destroy();
+            if (!bitmap.isRecycled()) bitmap.recycle();
+            ShadowLooper.shadowMainLooper().idle();
+        }
+    }
+
     private void checkOverlappingCapture(ThumbnailArrival arrival) throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         DragShareController controller = controller();
@@ -693,12 +718,12 @@ public final class PressPreviewHandoffTest {
                     portalImage, "com.tencent.mm", new Rect(0, 0, 2, 2));
             CapturedContent root = CapturedContent.screenCaptureImage(
                     rootImage, "com.tencent.mm", new Rect(0, 0, 2, 2));
-            CapturedContent thumbnail = CapturedContent.nodeImage(
+            CapturedContent thumbnail = CapturedContent.nodeThumbnailImage(
                     thumbnailImage, "com.tencent.mm", new Rect(0, 0, 2, 2));
 
             assertEquals(CapturedContent.ImageOrigin.PORTAL_MEDIA, portal.imageOrigin);
             assertEquals(CapturedContent.ImageOrigin.SCREEN_CAPTURE, root.imageOrigin);
-            assertEquals(CapturedContent.ImageOrigin.NODE_CAPTURE, thumbnail.imageOrigin);
+            assertEquals(CapturedContent.ImageOrigin.NODE_THUMBNAIL, thumbnail.imageOrigin);
             assertEquals(CapturedContent.ImageOrigin.UNKNOWN,
                     CapturedContent.image(unknownImage, "com.tencent.mm", new Rect(), true).imageOrigin);
         } finally {

@@ -100,6 +100,9 @@ internal fun selectionToolbarVisibleAfterGesture(
     gestureActive: Boolean,
 ): Boolean = if (gestureActive) currentVisible else hasSelection
 
+internal fun showDirectSplitAction(canSplit: Boolean, availableWidthDp: Float): Boolean =
+    canSplit && availableWidthDp >= 420f
+
 // Each side of the inline header needs two 48 dp buttons plus their gap.
 internal fun bigBangHeaderNeedsStack(panelWidth: Dp, horizontalInsets: Dp, fontScale: Float): Boolean {
     val columnWidth = (panelWidth - horizontalInsets - 28.dp) / 3
@@ -498,6 +501,13 @@ internal fun BigBangOverlayContent(
                             } else {
                                 BigBangToolbarAction(Modifier.weight(1f), directAction.icon, directAction.label,
                                     directAction.label, { onOpenDirect(directAction) }, actionReady)
+                            }
+                            if (hasTextSelection && showDirectSplitAction(canSplit, availableWidth.value)) {
+                                BigBangToolbarAction(
+                                    Modifier.weight(1f), MiuixIcons.Symbol.Cut.toImageVector(),
+                                    "拆分", "拆分选中词语", { onMoreAction(BigBangMoreAction.Split) },
+                                    actionReady && canSplit,
+                                )
                             }
                             BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Symbol.More.toImageVector(), "更多",
                                 "更多操作", { showActions = true }, actionReady)

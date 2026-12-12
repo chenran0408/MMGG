@@ -27,4 +27,11 @@ class BigBangSelectionToolbarGeometryTest {
         assertEquals(true, selectionToolbarVisibleAfterGesture(false, true, false))
         assertEquals(false, selectionToolbarVisibleAfterGesture(true, false, false))
     }
+
+    @Test
+    fun directSplitActionRequiresCapabilityAndEnoughWidth() {
+        assertTrue(showDirectSplitAction(true, 420f))
+        assertFalse(showDirectSplitAction(false, 500f))
+        assertFalse(showDirectSplitAction(true, 419f))
+    }
 }

@@ -1,6 +1,7 @@
 package com.leaf.hyperdragshare.codex;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -55,6 +56,7 @@ public final class DragShareActionLifecycleTest {
     @Before public void resetShadows() {
         ShadowLog.clear();
         ImageStagingShadow.callbacks.clear();
+        ImageStagingShadow.payloads.clear();
         ImageStagingShadow.revokedUris.clear();
         ClipboardWriterShadow.requests.clear();
         DragShareToastShadow.messages.clear();
@@ -123,6 +125,64 @@ public final class DragShareActionLifecycleTest {
         assertFalse(bitmap.isRecycled());
         request.callback.onComplete(null);
         assertTrue(ImageStagingShadow.revokedUris.isEmpty());
+        controller.destroy();
+        idleMain();
+    }
+
+    @Test public void lateOriginalUpgradesActivePressAndDiscardsPreviewStageAfterUp() throws Exception {
+        CapturedContent preview = CapturedContent.image(bitmap(), "test.app", null, true);
+        Object session = startImageGesture(preview, 120L);
+        ImageStagingClient.Callback previewStage = onlyStagingCallback();
+        Bitmap originalPreview = bitmap();
+        Bitmap mismatchedPreview = bitmap();
+        CapturedContent otherSource = CapturedContent.referencedMediaImage(
+                EncodedMedia.decode(ORIGINAL_GIF), mismatchedPreview, "other.app", null);
+        CapturedContent original = CapturedContent.referencedMediaImage(
+                EncodedMedia.decode(ORIGINAL_GIF), originalPreview, "test.app", null);
+
+        assertFalse(controller.replaceActiveImagePayload(otherSource, 120L));
+        assertFalse(controller.replaceActiveImagePayload(original, 119L));
+        assertTrue(controller.replaceActiveImagePayload(original, 120L));
+        mismatchedPreview.recycle();
+        assertSame(original, get(session, "payload"));
+        assertEquals(2, ImageStagingShadow.callbacks.size());
+        set(controller, "selectedTarget", ShareTarget.copyImageToClipboard(null));
+        invoke(controller, "finishGestureOnMain", new Class<?>[]{boolean.class}, true);
+        previewStage.onStaged(Uri.parse("content://stage/preview-png"));
+        idleMain();
+        assertTrue(ClipboardWriterShadow.requests.isEmpty());
+
+        ImageStagingShadow.callbacks.get(1).onStaged(Uri.parse("content://stage/original-gif"));
+        idleMain();
+        assertEquals(1, ClipboardWriterShadow.requests.size());
+        assertEquals(Uri.parse("content://stage/original-gif"), ClipboardWriterShadow.requests.get(0).uri);
+        assertEquals("image/gif", ((CapturedContent) get(session, "payload")).mimeType());
+        assertArrayEquals(ORIGINAL_GIF, ((CapturedContent) get(session, "payload")).encodedImage);
+        assertEquals(original, ImageStagingShadow.payloads.get(1));
+        controller.destroy();
+        idleMain();
+    }
+
+    @Test public void originalArrivingWhileValidUpWaitsReplacesThePendingPayload() throws Exception {
+        CapturedContent preview = CapturedContent.image(bitmap(), "test.app", null, true);
+        Object session = startImageGesture(preview, 121L);
+        ImageStagingClient.Callback previewStage = onlyStagingCallback();
+        ShareTarget target = ShareTarget.copyImageToClipboard(null);
+        set(controller, "selectedTarget", target);
+        invoke(controller, "finishGestureOnMain", new Class<?>[]{boolean.class}, true);
+        assertSame(target, get(session, "pendingTarget"));
+
+        CapturedContent original = CapturedContent.referencedMediaImage(
+                EncodedMedia.decode(ORIGINAL_GIF), bitmap(), "test.app", null);
+        assertTrue(controller.replaceActiveImagePayload(original, 121L));
+        previewStage.onStaged(Uri.parse("content://stage/preview-png"));
+        idleMain();
+        assertTrue(ClipboardWriterShadow.requests.isEmpty());
+        ImageStagingShadow.callbacks.get(1).onStaged(Uri.parse("content://stage/original-gif"));
+        idleMain();
+        assertEquals(1, ClipboardWriterShadow.requests.size());
+        assertEquals("image/gif", ((CapturedContent) get(session, "payload")).mimeType());
+        assertArrayEquals(ORIGINAL_GIF, ((CapturedContent) get(session, "payload")).encodedImage);
         controller.destroy();
         idleMain();
     }
@@ -430,12 +490,14 @@ public final class DragShareActionLifecycleTest {
     @Implements(value = ImageStagingClient.class, isInAndroidSdk = false)
     public static final class ImageStagingShadow {
         static final List<ImageStagingClient.Callback> callbacks = new ArrayList<>();
+        static final List<CapturedContent> payloads = new ArrayList<>();
         static final List<Uri> revokedUris = new ArrayList<>();
 
         @Implementation
         protected static java.util.concurrent.Future<?> stage(Context context, CapturedContent payload,
                                                               ImageStagingClient.Callback callback) {
             callbacks.add(callback);
+            payloads.add(payload);
             return null;
         }
 

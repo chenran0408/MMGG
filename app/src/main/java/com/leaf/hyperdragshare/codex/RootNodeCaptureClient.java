@@ -589,7 +589,7 @@ final class RootNodeCaptureClient {
                 if (pressOcrRegion) {
                     return CapturedContent.pressOcrRegion(image, source, verifiedBounds);
                 }
-                return CapturedContent.nodeImage(image, source, verifiedBounds);
+                return CapturedContent.nodeThumbnailImage(image, source, verifiedBounds);
             }
             int width = node.getInt("width"), height = node.getInt("height");
             if (screen.getWidth() != width || screen.getHeight() != height) {
@@ -605,7 +605,7 @@ final class RootNodeCaptureClient {
             if (pressOcrRegion) {
                 return CapturedContent.pressOcrRegion(image, source, crop);
             }
-            return CapturedContent.nodeImage(image, source, crop);
+            return CapturedContent.nodeThumbnailImage(image, source, crop);
         } finally {
             if (screen != null) screen.recycle();
         }

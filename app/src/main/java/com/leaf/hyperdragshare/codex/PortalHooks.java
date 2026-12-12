@@ -375,6 +375,10 @@ final class PortalHooks {
             if (press != null) {
                 if (preview != null && !press.acceptPortalContent(preview)) {
                     recyclePortalPreview(preview);
+                    if (original != null && press.canLoadPortalOriginalForActiveDrag()) {
+                        press.loadPortalOriginal(service, original, true);
+                        return;
+                    }
                     log("portal pick ignored without a qualified live press");
                     return;
                 }

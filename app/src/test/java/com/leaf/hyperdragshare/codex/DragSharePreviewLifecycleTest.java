@@ -126,6 +126,43 @@ public final class DragSharePreviewLifecycleTest {
         }
     }
 
+    @Test public void originalImageUpgradeKeepsTheActivePreviewWindowAnchor() throws Exception {
+        DragShareController controller = controller();
+        controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 160f, 400f, 100L, "root");
+        ShadowLooper.shadowMainLooper().idle();
+        Bitmap thumbnail = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+        Bitmap originalPreview = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+        CapturedContent nodeImage = CapturedContent.nodeThumbnailImage(
+                thumbnail, "test.app", new android.graphics.Rect(0, 0, 500, 800));
+        CapturedContent original = CapturedContent.referencedMediaImage(
+                EncodedMedia.decode(new byte[]{
+                        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00,
+                        (byte) 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, (byte) 0xff, (byte) 0xff,
+                        (byte) 0xff, 0x21, (byte) 0xf9, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+                        0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02,
+                        0x02, 0x44, 0x01, 0x00, 0x3b,
+                }), originalPreview, "test.app", new android.graphics.Rect(0, 0, 500, 800));
+        try {
+            controller.showPendingImagePreview(nodeImage, 160f, 400f,
+                    DragShareSettings.defaults(), 100L, true);
+            ShadowLooper.shadowMainLooper().idle();
+            controller.takeoverHoldingImagePreview(170f, 410f, 100L);
+            ShadowLooper.shadowMainLooper().idle();
+            WindowManager.LayoutParams params = (WindowManager.LayoutParams) get(controller, "previewParams");
+            int x = params.x;
+            int y = params.y;
+
+            assertTrue(controller.replaceActiveImagePayload(original, 100L));
+            assertEquals(x, params.x);
+            assertEquals(y, params.y);
+        } finally {
+            controller.destroy();
+            ShadowLooper.shadowMainLooper().idle();
+            if (!thumbnail.isRecycled()) thumbnail.recycle();
+            if (!originalPreview.isRecycled()) originalPreview.recycle();
+        }
+    }
+
     @Test public void heldPreviewAtLeftDoesNotOpenFixedRightMenu() throws Exception {
         DragShareController controller = controller();
         try {

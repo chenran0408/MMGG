@@ -11,7 +11,8 @@ final class CapturedContent {
         REFERENCED_MEDIA,
         PORTAL_MEDIA,
         SCREEN_CAPTURE,
-        NODE_CAPTURE
+        NODE_CAPTURE,
+        NODE_THUMBNAIL
     }
 
     enum Kind {
@@ -117,6 +118,12 @@ final class CapturedContent {
         if (value == null || value.isRecycled()) return null;
         return new CapturedContent(Kind.IMAGE, null, value, sourcePackage, sourceBounds,
                 true, false, ImageOrigin.NODE_CAPTURE, null, null);
+    }
+
+    static CapturedContent nodeThumbnailImage(Bitmap value, String sourcePackage, Rect sourceBounds) {
+        if (value == null || value.isRecycled()) return null;
+        return new CapturedContent(Kind.IMAGE, null, value, sourcePackage, sourceBounds,
+                true, false, ImageOrigin.NODE_THUMBNAIL, null, null);
     }
 
     static CapturedContent portalMediaImage(Bitmap value, String sourcePackage, Rect sourceBounds) {

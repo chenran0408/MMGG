@@ -83,6 +83,7 @@ public class SwipeSelectView extends LinearLayout {
                 BoomChip touchedChip = findChip(x, y, false);
                 if (touchedChip == null) return false;
                 mGesture = Gesture.PENDING;
+                requestDisallowInterceptTouchEvent(true);
                 mDownX = x;
                 mDownY = y;
                 mSelectionBeforeGesture = new TreeSet<>(mBoomPage.mBoomActionHandler.mSelectedId);

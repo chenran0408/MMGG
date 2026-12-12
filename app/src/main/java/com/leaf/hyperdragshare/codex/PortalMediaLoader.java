@@ -66,6 +66,7 @@ final class PortalMediaLoader {
     }
 
     static Result load(Context context, String reference, Cancellation cancellation) throws IOException {
+        reference = normalizeReference(reference);
         Uri uri = Uri.parse(reference);
         String scheme = uri.getScheme();
         try {
@@ -96,6 +97,10 @@ final class PortalMediaLoader {
         } finally {
             cancellation.clearAbort();
         }
+    }
+
+    static String normalizeReference(String reference) {
+        return reference.startsWith("//") ? "https:" + reference : reference;
     }
 
     static Result loadStream(InputStream input, Cancellation cancellation) throws IOException {

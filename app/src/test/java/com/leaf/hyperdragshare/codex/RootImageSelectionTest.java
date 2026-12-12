@@ -264,7 +264,7 @@ public final class RootImageSelectionTest {
                 (source, windowId, requested) -> captured);
         try {
             assertNotNull(content);
-            assertEquals(CapturedContent.ImageOrigin.NODE_CAPTURE, content.imageOrigin);
+            assertEquals(CapturedContent.ImageOrigin.NODE_THUMBNAIL, content.imageOrigin);
             assertEquals(bounds, content.sourceBounds);
             assertTrue(content.bitmapOwnedByDragShare);
             assertFalse(cropped.isRecycled());

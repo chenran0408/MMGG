@@ -124,6 +124,10 @@ final class ModernOverlayWindow {
     }
 
     void hideAnimated(long durationMillis, Runnable afterAnimation) {
+        hideAnimated(durationMillis, EXIT_TARGET_SCALE, afterAnimation);
+    }
+
+    void hideAnimated(long durationMillis, float targetScale, Runnable afterAnimation) {
         if (disposed) {
             return;
         }
@@ -136,8 +140,8 @@ final class ModernOverlayWindow {
         decorView.animate().cancel();
         decorView.animate()
                 .alpha(0f)
-                .scaleX(EXIT_TARGET_SCALE)
-                .scaleY(EXIT_TARGET_SCALE)
+                .scaleX(targetScale)
+                .scaleY(targetScale)
                 .setDuration(Math.max(0L, durationMillis))
                 .setInterpolator(EXIT_INTERPOLATOR)
                 .withEndAction(() -> finishHideAnimation(generation, afterAnimation))

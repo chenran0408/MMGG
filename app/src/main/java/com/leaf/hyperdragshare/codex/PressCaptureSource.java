@@ -353,7 +353,8 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
             blocker.stopAsync();
             detector.cancel();
             if (releaseMode == PressReleaseMode.Mode.NONE) {
-                cancelGesture();
+                if (directDragArmed && controller.isActive()) finishConfirmedReleaseKeepingAsyncWork();
+                else cancelGesture();
             } else if (cached != null) {
                 display();
             } else {
@@ -583,7 +584,10 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
 
     void loadPortalOriginal(Object service, PortalContentCaptureSource.ImageReference reference,
                             boolean hasPreview) {
-        if (!pointerDown || !detector.isActive() || !controller.canContinuePress(downTime)
+        boolean eligiblePress = pointerDown && detector.isActive() && controller.canContinuePress(downTime);
+        boolean eligibleDrag = !twoFingerModeForGesture && settings.isSharingEnabled(true)
+                && controller.canUpgradeImagePayload(downTime);
+        if ((!eligiblePress && !eligibleDrag)
                 || originalRequests.containsKey(reference.url())) return;
         long press = downTime;
         var request = PortalContentCaptureSource.loadOriginalImageAsync(service, reference, image -> {
@@ -593,10 +597,21 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                 return;
             }
             main.post(() -> {
-                if (press != downTime || !acceptPortalContent(image)) recycle(image);
+                if (press != downTime) {
+                    recycle(image);
+                } else if (canLoadPortalOriginalForActiveDrag()) {
+                    replacePortalImage(image, press);
+                } else if (!acceptPortalContent(image)) {
+                    recycle(image);
+                }
             });
         });
         originalRequests.put(reference.url(), request);
+    }
+
+    boolean canLoadPortalOriginalForActiveDrag() {
+        return !stopped && !twoFingerModeForGesture && settings.isSharingEnabled(true)
+                && controller.canUpgradeImagePayload(downTime);
     }
 
     /** Replaces a timed-out Portal thumbnail while this same press still owns the UI. */
@@ -608,6 +623,8 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                 return;
             }
             if (controller.replacePendingImagePreview(replacement, requestDownTime)) return;
+            if (replacement.hasSourceFile()
+                    && controller.replaceActiveImagePayload(replacement, requestDownTime)) return;
             boolean livePress = pointerDown && detector.isActive();
             boolean releasedConfirmedPress = released
                     && releaseMode != PressReleaseMode.Mode.NONE

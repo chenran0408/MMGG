@@ -200,6 +200,7 @@ final class DragShareController {
 
     private View previewView;
     private ModernPreviewOverlayView modernPreviewView;
+    private TextView thumbnailBadgeView;
     private ModernOverlayWindow modernPreviewWindow;
     private WindowManager.LayoutParams previewParams;
     private boolean previewLayoutScheduled;
@@ -563,7 +564,7 @@ final class DragShareController {
                 return;
             }
             if (modernPreviewView != null) {
-                modernPreviewView.setPreviewImage(replacement.bitmap);
+                modernPreviewView.setPreviewContent(replacement);
             } else {
                 ImageView image = findPreviewImage(previewView);
                 if (image == null) {
@@ -571,6 +572,9 @@ final class DragShareController {
                     return;
                 }
                 image.setImageBitmap(replacement.bitmap);
+                if (replacement.hasSourceFile() && thumbnailBadgeView != null) {
+                    thumbnailBadgeView.setVisibility(View.GONE);
+                }
             }
             pendingImagePreview = replacement;
             recycleOwnedImage(current);
@@ -578,6 +582,43 @@ final class DragShareController {
                     "preview", "original_image_promoted");
         });
         return true;
+    }
+
+    /** Upgrades the payload only for the Root press that owns this active drag or pending UP. */
+    boolean replaceActiveImagePayload(CapturedContent replacement, long pressDownTime) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post(() -> replaceActiveImagePayload(replacement, pressDownTime));
+            return true;
+        }
+        Session current = session;
+        if (replacement == null || !replacement.isImage() || !replacement.hasSourceFile()
+                || replacement.imageOrigin != CapturedContent.ImageOrigin.REFERENCED_MEDIA
+                || current == null || !current.payload.isImage() || current.rootDownTime != pressDownTime
+                || (!active && current.pendingTarget == null)) return false;
+        if (!replacement.keepsSourceFileOver(current.payload, lastX, lastY)) return false;
+        CapturedContent previous = current.payload;
+        if (previous.hasSourceFile() || !CapturedContent.shouldReplaceImage(previous, replacement)) return false;
+        current.payload = replacement;
+        current.stagingGeneration++;
+        if (current.stagingTask != null) current.stagingTask.cancel(false);
+        current.stagedUri = null;
+        current.stagingFailed = false;
+        if (modernPreviewView != null) modernPreviewView.setPreviewContent(replacement);
+        else {
+            ImageView image = findPreviewImage(previewView);
+            if (image != null) image.setImageBitmap(replacement.bitmap);
+            if (thumbnailBadgeView != null) thumbnailBadgeView.setVisibility(View.GONE);
+        }
+        recycleOwnedImage(previous);
+        stageSession(current);
+        return true;
+    }
+
+    boolean canUpgradeImagePayload(long pressDownTime) {
+        Session current = session;
+        return current != null && current.rootDownTime == pressDownTime
+                && current.payload.isImage() && !current.payload.hasSourceFile()
+                && (active || current.pendingTarget != null) && !current.cancelled;
     }
 
     private static ImageView findPreviewImage(View view) {
@@ -970,41 +1011,46 @@ final class DragShareController {
             return;
         }
 
-        if (payload.isImage()) {
-            final Session stagedSession = session;
-            OperationTrace.event(stagedSession.operationId, "stage", "requested");
-            stagedSession.stagingTask = ImageStagingClient.stage(context, payload, new ImageStagingClient.Callback() {
-                @Override
-                public void onStaged(Uri uri) {
-                    mainHandler.post(() -> {
-                        if (!acceptsStageResult(stagedSession)) {
-                            OperationTrace.event(stagedSession.operationId, "stage", "late_ignored", uri);
-                            return;
-                        }
-                        stagedSession.stagedUri = uri;
-                        OperationTrace.event(stagedSession.operationId, "stage", "completed", uri);
+        if (payload.isImage()) stageSession(session);
+    }
+
+    private void stageSession(Session stagedSession) {
+        if (stagedSession == null || !stagedSession.payload.isImage()) return;
+        stagedSession.stagingGeneration++;
+        final int stageGeneration = stagedSession.stagingGeneration;
+        final CapturedContent stagedPayload = stagedSession.payload;
+        OperationTrace.event(stagedSession.operationId, "stage", "requested");
+        stagedSession.stagingTask = ImageStagingClient.stage(context, stagedPayload, new ImageStagingClient.Callback() {
+            @Override
+            public void onStaged(Uri uri) {
+                mainHandler.post(() -> {
+                    if (stageGeneration != stagedSession.stagingGeneration || !acceptsStageResult(stagedSession)) {
+                        OperationTrace.event(stagedSession.operationId, "stage", "late_ignored", uri);
+                        return;
+                    }
+                    stagedSession.stagedUri = uri;
+                    OperationTrace.event(stagedSession.operationId, "stage", "completed", uri);
+                    if (stagedSession.pendingTarget != null) {
+                        launchPendingShare(stagedSession);
+                    }
+                });
+            }
+
+            @Override
+            public void onFailure(Throwable error) {
+                mainHandler.post(() -> {
+                    if (stageGeneration == stagedSession.stagingGeneration && acceptsStageResult(stagedSession)) {
+                        stagedSession.stagingFailed = true;
+                        OperationTrace.event(stagedSession.operationId, "stage",
+                                "failed_" + error.getClass().getSimpleName());
+                        log("image staging failed error=" + error.getClass().getSimpleName());
                         if (stagedSession.pendingTarget != null) {
                             launchPendingShare(stagedSession);
                         }
-                    });
-                }
-
-                @Override
-                public void onFailure(Throwable error) {
-                    mainHandler.post(() -> {
-                        if (acceptsStageResult(stagedSession)) {
-                            stagedSession.stagingFailed = true;
-                            OperationTrace.event(stagedSession.operationId, "stage",
-                                    "failed_" + error.getClass().getSimpleName());
-                            log("image staging failed error=" + error.getClass().getSimpleName());
-                            if (stagedSession.pendingTarget != null) {
-                                launchPendingShare(stagedSession);
-                            }
-                        } else OperationTrace.event(stagedSession.operationId, "stage", "late_ignored");
-                    });
-                }
-            });
-        }
+                    } else OperationTrace.event(stagedSession.operationId, "stage", "late_ignored");
+                });
+            }
+        });
     }
 
     private boolean acceptsStageResult(Session request) {
@@ -1133,6 +1179,7 @@ final class DragShareController {
             previewWidth = side;
             previewHeight = side;
             modernPreviewView = new ModernPreviewOverlayView(context, payload, settings);
+            thumbnailBadgeView = null;
             previewView = modernPreviewView;
             previewParams = overlayParams(previewWidth, previewHeight, "DragShare modern preview");
             modernPreviewWindow = new ModernOverlayWindow(
@@ -1208,6 +1255,21 @@ final class DragShareController {
             standardPreviewView.addView(image, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        if (payload.isImage() && payload.imageOrigin == CapturedContent.ImageOrigin.NODE_THUMBNAIL) {
+            TextView badge = new TextView(context);
+            thumbnailBadgeView = badge;
+            badge.setText("缩略图");
+            badge.setTextColor(Color.WHITE);
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            badge.setPadding(dp(7), dp(3), dp(7), dp(3));
+            badge.setBackground(roundDrawable(0xB0000000, 8));
+            FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.START);
+            badgeParams.setMargins(dp(7), 0, 0, dp(7));
+            standardPreviewView.addView(badge, badgeParams);
         }
 
         previewParams = overlayParams(previewWidth, previewHeight, "DragShare preview");
@@ -2114,7 +2176,7 @@ final class DragShareController {
             showPendingImagePreview(finished.payload, lastX, lastY, settings,
                     finished.rootDownTime);
         } else {
-            removeGestureViews(true);
+            removeGestureViews(true, allowShare && target != null);
         }
     }
 
@@ -2382,6 +2444,10 @@ final class DragShareController {
     }
 
     private void removeGestureViews(boolean animatePreviewExit) {
+        removeGestureViews(animatePreviewExit, true);
+    }
+
+    private void removeGestureViews(boolean animatePreviewExit, boolean acceptedTarget) {
         traceDiagnostic("WINDOW_CLEANUP", animatePreviewExit ? "preview_exit_animation" : "remove_views",
                 active ? "DRAGGING" : "CLEANUP");
         cancelStaleInputWatchdog();
@@ -2406,7 +2472,7 @@ final class DragShareController {
             item.animate().cancel();
         }
         if (animatePreviewExit && previewView != null) {
-            startPreviewExit(previewView, modernPreviewView, modernPreviewWindow);
+            startPreviewExit(previewView, modernPreviewView, modernPreviewWindow, acceptedTarget);
         } else {
             removeOverlayView(previewView, modernPreviewView, modernPreviewWindow);
         }
@@ -2493,6 +2559,14 @@ final class DragShareController {
             View previewToFade,
             ModernPreviewOverlayView modernPreviewToFade,
             ModernOverlayWindow modernWindowToFade) {
+        startPreviewExit(previewToFade, modernPreviewToFade, modernWindowToFade, true);
+    }
+
+    private void startPreviewExit(
+            View previewToFade,
+            ModernPreviewOverlayView modernPreviewToFade,
+            ModernOverlayWindow modernWindowToFade,
+            boolean acceptedTarget) {
         removePendingPreviewExitImmediately();
         final int generation = ++previewExitGeneration;
         final DragShareLifecycle.PreviewExitToken exitToken = lifecycle.beginPreviewExit();
@@ -2502,7 +2576,8 @@ final class DragShareController {
 
         if (modernWindowToFade != null) {
             modernWindowToFade.hideAnimated(
-                    MODERN_OVERLAY_EXIT_DURATION_MS,
+                    acceptedTarget ? MODERN_OVERLAY_EXIT_DURATION_MS : 190L,
+                    acceptedTarget ? 0.96f : 0.985f,
                     () -> finishPreviewExit(
                              exitToken,
                             previewToFade,
@@ -2511,23 +2586,23 @@ final class DragShareController {
             return;
         }
         if (modernPreviewToFade != null) {
-            modernPreviewToFade.hideAnimated();
+            modernPreviewToFade.hideAnimated(acceptedTarget);
             mainHandler.postDelayed(
                     () -> finishPreviewExit(
                              exitToken,
                             previewToFade,
                             modernPreviewToFade,
                             null),
-                    MODERN_OVERLAY_EXIT_DURATION_MS);
+                    acceptedTarget ? MODERN_OVERLAY_EXIT_DURATION_MS : 190L);
             return;
         }
 
         previewToFade.animate().cancel();
         previewToFade.animate()
                 .alpha(0f)
-                .scaleX(Math.max(0f, previewToFade.getScaleX() * 0.96f))
-                .scaleY(Math.max(0f, previewToFade.getScaleY() * 0.96f))
-                .setDuration(PREVIEW_EXIT_DURATION_MS)
+                .scaleX(Math.max(0f, previewToFade.getScaleX() * (acceptedTarget ? 0.96f : 0.985f)))
+                .scaleY(Math.max(0f, previewToFade.getScaleY() * (acceptedTarget ? 0.96f : 0.985f)))
+                .setDuration(acceptedTarget ? PREVIEW_EXIT_DURATION_MS : 190L)
                 .setInterpolator(new DecelerateInterpolator(1.5f))
                 .withEndAction(() -> finishPreviewExit(
                          exitToken,
@@ -2806,7 +2881,7 @@ final class DragShareController {
     }
 
     private static final class Session {
-        final CapturedContent payload;
+        CapturedContent payload;
         final long rootDownTime;
         final String operationId;
         final DragShareLifecycle.SessionToken lifecycleToken;
@@ -2815,6 +2890,7 @@ final class DragShareController {
         boolean stagingFailed;
         ShareTarget pendingTarget;
         boolean cancelled;
+        int stagingGeneration;
 
         void discard() {
             cancelled = true;

@@ -230,13 +230,18 @@ internal abstract class ModernOverlayComposeView(
     }
 
     fun hideAnimated() {
+        hideAnimated(true)
+    }
+
+    fun hideAnimated(acceptedTarget: Boolean) {
         val generation = ++animationGeneration
+        val exitScale = if (acceptedTarget) 0.96f else 0.985f
         animate().cancel()
         animate()
             .alpha(0f)
-            .scaleX(0.96f)
-            .scaleY(0.96f)
-            .setDuration(MODERN_OVERLAY_EXIT_DURATION_MS)
+            .scaleX(exitScale)
+            .scaleY(exitScale)
+            .setDuration(if (acceptedTarget) MODERN_OVERLAY_EXIT_DURATION_MS else 190L)
             .setInterpolator(ModernOverlayExitInterpolator)
             .withEndAction {
                 if (animationGeneration == generation) {
@@ -311,14 +316,16 @@ internal class ModernPreviewOverlayView @JvmOverloads constructor(
     nativeGlassBackdrop: NativeGlassBackdrop = NativeGlassBackdrop(context),
 ) : ModernOverlayComposeView(context, settings, nativeGlassBackdrop) {
     private val previewText = payload.text.orEmpty()
+    private var isThumbnail by mutableStateOf(payload.imageOrigin == CapturedContent.ImageOrigin.NODE_THUMBNAIL)
     private val previewImage = if (payload.isImage()) ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         setImageBitmap(payload.bitmap)
     } else null
 
-    fun setPreviewImage(bitmap: Bitmap) {
-        previewImage?.setImageBitmap(bitmap)
+    fun setPreviewContent(content: CapturedContent) {
+        previewImage?.setImageBitmap(content.bitmap)
+        isThumbnail = content.imageOrigin == CapturedContent.ImageOrigin.NODE_THUMBNAIL
     }
 
     init {
@@ -342,6 +349,16 @@ internal class ModernPreviewOverlayView @JvmOverloads constructor(
                                 factory = { previewImage },
                                 modifier = Modifier.fillMaxSize(),
                             )
+                            if (isThumbnail) {
+                                Text(
+                                    text = "缩略图",
+                                    modifier = Modifier.align(Alignment.BottomStart)
+                                        .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                )
+                            }
                         } else {
                             Text(
                                 text = previewText,
@@ -369,6 +386,7 @@ internal class ModernMenuOverlayView @JvmOverloads constructor(
     nativeGlassBackdrop: NativeGlassBackdrop = NativeGlassBackdrop(context),
 ) : ModernOverlayComposeView(context, settings, nativeGlassBackdrop) {
     private val itemBounds = LinkedHashMap<ShareTarget, androidx.compose.ui.geometry.Rect>()
+    private var viewportBounds by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     private var selectedTargetState by mutableStateOf<ShareTarget?>(null)
     private var scrollState: LazyListState? = null
 
@@ -381,6 +399,7 @@ internal class ModernMenuOverlayView @JvmOverloads constructor(
                     onDispose {
                         scrollState = null
                         itemBounds.clear()
+                        viewportBounds = null
                     }
                 }
                 ModernFrostedSurface(
@@ -406,7 +425,8 @@ internal class ModernMenuOverlayView @JvmOverloads constructor(
                             state = state,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 4.dp)
+                                .onGloballyPositioned { viewportBounds = it.boundsInRoot() },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             itemsIndexed(
@@ -434,7 +454,8 @@ internal class ModernMenuOverlayView @JvmOverloads constructor(
                             state = state,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 4.dp),
+                                .padding(horizontal = 4.dp)
+                                .onGloballyPositioned { viewportBounds = it.boundsInRoot() },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             itemsIndexed(
@@ -468,9 +489,9 @@ internal class ModernMenuOverlayView @JvmOverloads constructor(
         getLocationOnScreen(location)
         val localX = screenX - location[0]
         val localY = screenY - location[1]
+        val viewport = viewportBounds ?: return null
         return itemBounds.entries.firstOrNull { (_, bounds) ->
-            localX >= bounds.left && localX < bounds.right
-                    && localY >= bounds.top && localY < bounds.bottom
+            modernTargetContainsPoint(bounds, viewport, localX, localY)
         }?.key
     }
 
@@ -482,6 +503,19 @@ internal class ModernMenuOverlayView @JvmOverloads constructor(
         val state = scrollState ?: return
         state.dispatchRawDelta(distance.toFloat())
     }
+}
+
+internal fun modernTargetContainsPoint(
+    bounds: androidx.compose.ui.geometry.Rect,
+    viewport: androidx.compose.ui.geometry.Rect,
+    x: Float,
+    y: Float,
+): Boolean {
+    val left = max(bounds.left, viewport.left)
+    val top = max(bounds.top, viewport.top)
+    val right = minOf(bounds.right, viewport.right)
+    val bottom = minOf(bounds.bottom, viewport.bottom)
+    return right > left && bottom > top && x >= left && x < right && y >= top && y < bottom
 }
 
 @Composable
