@@ -36,12 +36,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Scan
-import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Scan
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
@@ -230,7 +231,7 @@ object ImageOcrOverlay {
                                     },
                                     center = {},
                                     trailing = {
-                                        OverlayIconAction(MiuixIcons.Close, MiuixTheme.colorScheme.onSurface,
+                                        OverlayIconAction(MiuixIcons.Symbol.Close1.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                             onClick = window::dismiss, contentDescription = "关闭识别窗口")
                                     },
                                 )
@@ -238,10 +239,10 @@ object ImageOcrOverlay {
                             bottomBar = {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp,
                                     vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    if (errorText != null) OverlayIconAction(MiuixIcons.Refresh,
+                                    if (errorText != null) OverlayIconAction(MiuixIcons.Symbol.Refresh.toImageVector(),
                                         MiuixTheme.colorScheme.onSurface, onClick = { restart(qr) },
                                         contentDescription = "重试识别")
-                                    if (!qr) OverlayIconAction(MiuixIcons.Scan,
+                                    if (!qr) OverlayIconAction(MiuixIcons.Symbol.Scan.toImageVector(),
                                         MiuixTheme.colorScheme.onSurface, onClick = { restart(true) },
                                         contentDescription = "扫描此图二维码")
                                 }
@@ -270,11 +271,11 @@ object ImageOcrOverlay {
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        OverlayIconAction(MiuixIcons.Copy, MiuixTheme.colorScheme.onSurface,
+                                        OverlayIconAction(MiuixIcons.Symbol.Copy.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                             enabled = !copying, onClick = { copyCode(value) },
                                             contentDescription = "复制二维码内容")
                                         val direct = directTextDestination(value)
-                                        OverlayIconAction(direct?.icon ?: MiuixIcons.Search,
+                                        OverlayIconAction(direct?.icon ?: MiuixIcons.Symbol.Search.toImageVector(),
                                             MiuixTheme.colorScheme.onSurface,
                                             onClick = {
                                                 if (direct != null && direct.kind != DirectTextKind.Url) {

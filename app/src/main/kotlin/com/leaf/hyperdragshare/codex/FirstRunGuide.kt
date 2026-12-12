@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.hyperglass.ui.util.AppDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val GUIDE_PREFERENCES = "first_run_guide"
@@ -40,7 +40,7 @@ internal fun FirstRunGuide(
         show = requested || (showOnFirstRun && !preferences.getBoolean(KEY_CONFIRMED, false))
     }
 
-    OverlayDialog(
+    AppDialog(
         show = show,
         title = "开始使用 MMGG",
         onDismissRequest = {

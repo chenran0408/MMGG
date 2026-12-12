@@ -30,10 +30,11 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Email
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Phone
-import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Email
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Phone
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -137,7 +138,7 @@ internal fun CopyDirectSuggestions(
                             summary = actionLabel,
                             startAction = {
                                 Icon(
-                                    imageVector = destination?.icon ?: MiuixIcons.Search,
+                                    imageVector = destination?.icon ?: MiuixIcons.Symbol.Search.toImageVector(),
                                     contentDescription = null,
                                     tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(22.dp),
@@ -190,7 +191,7 @@ internal fun directEntityDestination(entity: AicrNerClient.Entity): DirectEntity
                 kind = DirectTextKind.Phone,
                 intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)),
                 label = "拨号",
-                icon = MiuixIcons.Phone,
+                icon = MiuixIcons.Symbol.Phone.toImageVector(),
             )
         }
         AicrNerClient.Entity.TYPE_MAIL -> validEmail(CopyDirectText.normalizeEmail(value))?.let { email ->
@@ -198,7 +199,7 @@ internal fun directEntityDestination(entity: AicrNerClient.Entity): DirectEntity
                 kind = DirectTextKind.Email,
                 intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")),
                 label = "写邮件",
-                icon = MiuixIcons.Email,
+                icon = MiuixIcons.Symbol.Email.toImageVector(),
             )
         }
         AicrNerClient.Entity.TYPE_URL ->
@@ -207,7 +208,7 @@ internal fun directEntityDestination(entity: AicrNerClient.Entity): DirectEntity
                 kind = DirectTextKind.Url,
                 intent = Intent(Intent.ACTION_VIEW, uri),
                 label = "打开链接",
-                icon = MiuixIcons.Link,
+                icon = MiuixIcons.Symbol.Link.toImageVector(),
             )
         }
         else -> null
@@ -225,7 +226,7 @@ internal fun directTextDestination(value: String, wholeTextOnly: Boolean = false
                 kind = DirectTextKind.Url,
                 intent = Intent(Intent.ACTION_VIEW, it),
                 label = "打开链接",
-                icon = MiuixIcons.Link,
+                icon = MiuixIcons.Symbol.Link.toImageVector(),
             )
         }
     }
@@ -237,7 +238,7 @@ internal fun directTextDestination(value: String, wholeTextOnly: Boolean = false
                 kind = DirectTextKind.Email,
                 intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$it")),
                 label = "写邮件",
-                icon = MiuixIcons.Email,
+                icon = MiuixIcons.Symbol.Email.toImageVector(),
             )
         }
     }
@@ -255,7 +256,7 @@ internal fun directTextDestination(value: String, wholeTextOnly: Boolean = false
             kind = DirectTextKind.Phone,
             intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)),
             label = "拨号",
-            icon = MiuixIcons.Phone,
+            icon = MiuixIcons.Symbol.Phone.toImageVector(),
         )
     }
     return null

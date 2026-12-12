@@ -1,0 +1,32 @@
+<resources>
+    <string name="settings_theme">Theme</string>
+    <string name="ui_style">Interface Style</string>
+    <string name="ui_style_os4">OS4</string>
+    <string name="ui_style_os3">OS3</string>
+    <string name="card_glass">Card bloom glass</string>
+    <string name="card_glass_summary">Add an edge stroke and shadow to cards</string>
+    <string name="theme_mode">Theme Mode</string>
+    <string name="theme_system">Follow System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_monet_system">Monet Follow System</string>
+    <string name="theme_monet_light">Monet Light</string>
+    <string name="theme_monet_dark">Monet Dark</string>
+    <string name="floating_navbar">Floating Navbar</string>
+    <string name="floating_navbar_summary">Use floating style bottom navigation bar</string>
+    <string name="liquid_glass">Liquid Glass</string>
+    <string name="liquid_glass_summary">iOS-style liquid glass blur effect</string>
+    <string name="blur_enabled">Background Blur</string>
+    <string name="blur_enabled_summary">Enable background blur effect for navigation bar and bottom bar</string>
+    <string name="accent_title">Accent color</string>
+    <string name="accent_default">Theme default</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_purple">Purple</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_custom">%1$s · Custom palette</string>
+    <string name="accent_custom_name">Custom</string>
+    <string name="dynamic_background">Animated glow</string>
+    <string name="dynamic_background_summary">Play the HyperOS animated background</string>
+    <string name="glass_navigation">Liquid glass bottom bar</string>
+</resources>

@@ -55,7 +55,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.theme.ThemeController
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -295,7 +296,7 @@ object PointCaptureOverlay {
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("点选文字或图片", Modifier.weight(1f), fontSize = 18.sp,
                                     fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-                                OverlayIconAction(MiuixIcons.Close, MiuixTheme.colorScheme.onSurface,
+                                OverlayIconAction(MiuixIcons.Symbol.Close1.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                     onClick = { close() }, contentDescription = "关闭点取")
                             }
                         }
@@ -307,7 +308,7 @@ object PointCaptureOverlay {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("点取文字或图片", Modifier.weight(1f), fontSize = 18.sp,
                                         fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-                                    OverlayIconAction(MiuixIcons.Close, MiuixTheme.colorScheme.onSurface,
+                                    OverlayIconAction(MiuixIcons.Symbol.Close1.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                         onClick = { close() }, contentDescription = "关闭点取")
                                 }
                                 Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * .5f).dp)

@@ -78,19 +78,20 @@ import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.Undo
-import top.yukonga.miuix.kmp.icon.extended.Translate
-import top.yukonga.miuix.kmp.icon.extended.Cut
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Merge
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Tasks
-import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.icon.extended.Folder
-import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Undo
+import top.yukonga.miuix.kmp.icon.symbol.Translate
+import top.yukonga.miuix.kmp.icon.symbol.Cut
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Merge
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Tasks
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
 internal fun selectionToolbarVisibleAfterGesture(
@@ -368,13 +369,13 @@ internal fun BigBangOverlayContent(
                         leading = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 BigBangIconAction(
-                                    icon = MiuixIcons.Edit,
+                                    icon = MiuixIcons.Symbol.Edit.toImageVector(),
                                     label = "编辑原文",
                                     enabled = actionReady,
                                     onClick = { editorText = originalText(); showEditor = true },
                                 )
                                 BigBangIconAction(
-                                    icon = MiuixIcons.Tasks,
+                                    icon = MiuixIcons.Symbol.Tasks.toImageVector(),
                                     label = if (allTextSelected) "取消全选" else "全选",
                                     enabled = actionReady,
                                     onClick = onSelectAll,
@@ -408,13 +409,13 @@ internal fun BigBangOverlayContent(
                         trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 BigBangIconAction(
-                                    icon = MiuixIcons.Undo,
+                                    icon = MiuixIcons.Symbol.Undo.toImageVector(),
                                     label = "撤销上次拆分、合并或编辑",
                                     enabled = actionReady && canUndoEdit,
                                     onClick = { onMoreAction(BigBangMoreAction.UndoEdit) },
                                 )
                                 BigBangIconAction(
-                                    icon = MiuixIcons.Tune,
+                                    icon = MiuixIcons.Symbol.Tune.toImageVector(),
                                     label = "窗口外观",
                                     enabled = !isSegmenting,
                                     onClick = { showAppearance = true },
@@ -487,9 +488,9 @@ internal fun BigBangOverlayContent(
                         }
                         val target = if (hasTextSelection) "选中内容" else "全文"
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Copy, "复制",
+                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Symbol.Copy.toImageVector(), "复制",
                                 if (copying) "正在复制" else "复制$target", onCopy, actionReady && !copying, primary = true)
-                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Search, "搜索",
+                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Symbol.Search.toImageVector(), "搜索",
                                 "搜索$target", onSearch, actionReady)
                             if (directAction == null) {
                                 BigBangToolbarAction(Modifier.weight(1f), DictionaryIcon, "词典",
@@ -498,7 +499,7 @@ internal fun BigBangOverlayContent(
                                 BigBangToolbarAction(Modifier.weight(1f), directAction.icon, directAction.label,
                                     directAction.label, { onOpenDirect(directAction) }, actionReady)
                             }
-                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.More, "更多",
+                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Symbol.More.toImageVector(), "更多",
                                 "更多操作", { showActions = true }, actionReady)
                         }
                     }
@@ -606,13 +607,13 @@ internal fun BigBangOverlayContent(
             Card {
                 Column {
                     BigBangMoreRow(
-                        icon = MiuixIcons.Tune,
+                        icon = MiuixIcons.Symbol.Tune.toImageVector(),
                         title = stringResource(R.string.bigbang_more_text_size, textSizeSp),
                         enabled = ready,
                         onClick = { onMoreAction(BigBangMoreAction.TextSize) },
                     )
                     BigBangMoreRow(
-                        icon = MiuixIcons.Tune,
+                        icon = MiuixIcons.Symbol.Tune.toImageVector(),
                         title = stringResource(
                             R.string.bigbang_more_panel_height,
                             (panelHeightFraction * 100).toInt(),
@@ -621,7 +622,7 @@ internal fun BigBangOverlayContent(
                         onClick = { onMoreAction(BigBangMoreAction.PanelHeight) },
                     )
                     BigBangMoreRow(
-                        icon = MiuixIcons.Tune,
+                        icon = MiuixIcons.Symbol.Tune.toImageVector(),
                         title = stringResource(
                             R.string.bigbang_more_panel_opacity,
                             (panelOpacity * 100).toInt(),
@@ -630,7 +631,7 @@ internal fun BigBangOverlayContent(
                         onClick = { onMoreAction(BigBangMoreAction.PanelOpacity) },
                     )
                     BigBangMoreRow(
-                        icon = MiuixIcons.Tune,
+                        icon = MiuixIcons.Symbol.Tune.toImageVector(),
                         title = stringResource(
                             if (panelAdjustmentEnabled) R.string.bigbang_more_panel_adjustment_on
                             else R.string.bigbang_more_panel_adjustment_off,
@@ -659,9 +660,9 @@ internal fun BigBangOverlayContent(
         ) {
             Card {
                 Column {
-                    BigBangMoreRow(MiuixIcons.Translate, "翻译", actionReady) { runAction(BigBangMoreAction.Translate) }
-                    BigBangMoreRow(MiuixIcons.Share, "分享", actionReady) { runAction(BigBangMoreAction.Share) }
-                    BigBangMoreRow(MiuixIcons.Folder,
+                    BigBangMoreRow(MiuixIcons.Symbol.Translate.toImageVector(), "翻译", actionReady) { runAction(BigBangMoreAction.Translate) }
+                    BigBangMoreRow(MiuixIcons.Symbol.Share.toImageVector(), "分享", actionReady) { runAction(BigBangMoreAction.Share) }
+                    BigBangMoreRow(MiuixIcons.Symbol.Folder.toImageVector(),
                         if (stashing) "正在加入中转站" else "加入中转站", actionReady && !stashing) {
                         showActions = false
                         onStash()
@@ -669,13 +670,13 @@ internal fun BigBangOverlayContent(
                     if (directAction != null) {
                         BigBangMoreRow(DictionaryIcon, "查词", actionReady) { runAction(BigBangMoreAction.Dictionary) }
                     } else {
-                        BigBangMoreRow(MiuixIcons.Link, "识别链接、邮箱和电话", actionReady) {
+                        BigBangMoreRow(MiuixIcons.Symbol.Link.toImageVector(), "识别链接、邮箱和电话", actionReady) {
                             runAction(BigBangMoreAction.Direct)
                         }
                     }
                     if (hasTextSelection) {
-                        BigBangMoreRow(MiuixIcons.Cut, "拆分选中词语", canSplit) { runAction(BigBangMoreAction.Split) }
-                        BigBangMoreRow(MiuixIcons.Merge, "合并选中词语", canMerge) { runAction(BigBangMoreAction.Merge) }
+                        BigBangMoreRow(MiuixIcons.Symbol.Cut.toImageVector(), "拆分选中词语", canSplit) { runAction(BigBangMoreAction.Split) }
+                        BigBangMoreRow(MiuixIcons.Symbol.Merge.toImageVector(), "合并选中词语", canMerge) { runAction(BigBangMoreAction.Merge) }
                     }
                 }
             }

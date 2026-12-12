@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = 'MMGG'
-include ':app'
+include ':app', ':hyper-ui-kit'

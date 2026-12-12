@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.hyperglass.ui.util.AppDialog
 import java.io.IOException
 
 internal enum class RuntimeAction(val title: String, val detail: String) {
@@ -41,7 +41,7 @@ internal fun RuntimeActionDialog(
     var running by remember(selected) { mutableStateOf(false) }
     var failure by remember(selected) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    WindowDialog(
+    AppDialog(
         show = true,
         title = selected.title,
         summary = if (running) "正在执行…" else failure ?: selected.detail,

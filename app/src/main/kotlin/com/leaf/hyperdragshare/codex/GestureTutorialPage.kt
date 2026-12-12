@@ -1,13 +1,16 @@
 package com.leaf.hyperdragshare.codex
 
+import com.hyperglass.ui.theme.LocalHyperTheme
+import com.hyperglass.ui.util.PageScaffold
+import com.hyperglass.ui.util.AppCard
+import com.hyperglass.ui.util.firstCard
+import com.hyperglass.ui.util.nextCard
 import android.view.ViewConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -55,19 +58,21 @@ internal fun GestureTutorialPage(settings: DragShareSettings, onBack: () -> Unit
             })
     }
     DisposableEffect(press) { onDispose { press.stop() } }
-    Scaffold(topBar = {
-        TopAppBar(title = "操作教程", largeTitle = "操作教程",
-            navigationIcon = { BackNavigationIcon(onClick = onBack) })
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card {
+    PageScaffold(
+        title = "操作教程",
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
+    ) {
+        item {
+            AppCard(Modifier.firstCard()) {
                 Column {
                     BasicComponent(title = "单指拖拽", summary = "按住文字或图片，看到预览就拖动。未拖就松手会取消。")
                     BasicComponent(title = "双指分词", summary = "两指按到设定时长即打开分词。按在图片上会先识字。")
                 }
             }
-            Card {
+        }
+        item {
+            AppCard(Modifier.nextCard()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {

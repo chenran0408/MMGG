@@ -1,164 +1,78 @@
 package com.leaf.hyperdragshare.codex
 
-import androidx.compose.foundation.layout.Box
+import com.hyperglass.ui.theme.LocalHyperTheme
+import com.hyperglass.ui.util.PageScaffold
+import com.hyperglass.ui.util.AppCard
+import com.hyperglass.ui.util.firstCard
+import com.hyperglass.ui.util.nextCard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.BlurColors
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun DragShareOpenSourceLicensePage(
-    dark: Boolean,
     onBack: () -> Unit,
 ) {
-    val scrollBehavior = MiuixScrollBehavior()
-    val listState = rememberLazyListState()
-    val hasScrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-        }
-    }
-    val barBackdrop = rememberDragShareBarBackdrop()
-    val cardBackdrop = rememberDragShareCardBackdrop()
-    val glassColors = if (cardBackdrop != null) rememberDragShareGlassColors(dark) else null
-    val surfaceColor = if (cardBackdrop != null) {
-        Color.Transparent
-    } else {
-        MiuixTheme.colorScheme.surfaceContainer
-    }
-
-    Scaffold(
-        topBar = {
-            DragShareBlurredTopBar(
-                backdrop = barBackdrop,
-                blurActive = barBackdrop != null && hasScrolled,
-            ) {
-                SmallTopAppBar(
-                    title = "开源许可",
-                    color = if (barBackdrop != null && hasScrolled) {
-                        Color.Transparent
-                    } else {
-                        MiuixTheme.colorScheme.surface
-                    },
-                    navigationIcon = { BackNavigationIcon(onClick = onBack) },
-                    scrollBehavior = scrollBehavior,
-                )
-            }
-        },
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (barBackdrop != null) Modifier.layerBackdrop(barBackdrop) else Modifier),
-        ) {
-            DragShareOs3Background(
-                dark = dark,
-                modifier = Modifier.fillMaxSize(),
-                backgroundModifier = if (cardBackdrop != null) {
-                    Modifier.layerBackdrop(cardBackdrop)
-                } else {
-                    Modifier
-                },
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = paddingValues,
-                ) {
-                    item(key = "license-summary-title") {
-                        SmallTitle(text = "许可清单")
-                    }
-                    item(key = "license-summary") {
-                        Card(
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .dragShareGlass(cardBackdrop, glassColors),
-                            colors = CardDefaults.defaultColors(color = surfaceColor),
-                        ) {
-                            BasicComponent(
-                                title = "HyperDragShare",
-                                summary = "GNU General Public License v3.0 · GPL-3.0-only · Copyright (C) 2026 Leaf",
-                            )
-                            BasicComponent(
-                                title = "Miuix for Compose",
-                                summary = "miuix-ui、preference、icons、navigation3-ui、blur、shader · Apache License 2.0",
-                            )
-                            BasicComponent(
-                                title = "AndroidX 与 Jetpack Compose",
-                                summary = "core-ktx、activity-compose、Compose UI/Foundation、Material Icons、Navigation 3 · Apache License 2.0",
-                            )
-                            BasicComponent(
-                                title = "AppIconLoader 与 Xposed API",
-                                summary = "appiconloader、编译期 Xposed API · Apache License 2.0",
-                            )
-                        }
-                    }
-
-                    item(key = "gpl-title") {
-                        SmallTitle(text = "GNU General Public License v3.0")
-                    }
-                    item(key = "gpl-license") {
-                        LicenseTextCard(
-                            title = "GNU General Public License v3.0",
-                            notices = "适用组件\nHyperDragShare - Copyright (C) 2026 Leaf\nSPDX-License-Identifier: GPL-3.0-only",
-                            license = GPL_V3,
-                            backdrop = cardBackdrop,
-                            glassColors = glassColors,
-                            surfaceColor = surfaceColor,
-                        )
-                    }
-
-
-                    item(key = "apache-title") {
-                        SmallTitle(text = "Apache License 2.0")
-                    }
-                    item(key = "apache-license") {
-                        LicenseTextCard(
-                            title = "Apache License 2.0",
-                            notices = "适用组件\nMiuix for Compose、AndroidX、Jetpack Compose、AppIconLoader、Xposed API",
-                            license = APACHE_LICENSE_2_0,
-                            backdrop = cardBackdrop,
-                            glassColors = glassColors,
-                            surfaceColor = surfaceColor,
-                        )
-                    }
-
-                    item(key = "license-bottom-spacing") {
-                        Spacer(modifier = Modifier.height(80.dp))
-                    }
+    PageScaffold(
+        title = "开源许可",
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
+    ) {
+        item(key = "license-summary") {
+            Column(Modifier.firstCard()) {
+                SmallTitle(text = "许可清单")
+                AppCard {
+                    BasicComponent(
+                        title = "HyperDragShare",
+                        summary = "GNU General Public License v3.0 · GPL-3.0-only · Copyright (C) 2026 Leaf",
+                    )
+                    BasicComponent(
+                        title = "Miuix for Compose",
+                        summary = "miuix-ui、preference、icons、navigation3-ui、blur、shader · Apache License 2.0",
+                    )
+                    BasicComponent(
+                        title = "AndroidX 与 Jetpack Compose",
+                        summary = "core-ktx、activity-compose、Compose UI/Foundation、Material Icons、Navigation 3 · Apache License 2.0",
+                    )
+                    BasicComponent(
+                        title = "AppIconLoader 与 Xposed API",
+                        summary = "appiconloader、编译期 Xposed API · Apache License 2.0",
+                    )
                 }
             }
+        }
+        item(key = "gpl-title") {
+            SmallTitle(text = "GNU General Public License v3.0")
+        }
+        item(key = "gpl-license") {
+            LicenseTextCard(
+                title = "GNU General Public License v3.0",
+                notices = "适用组件\nHyperDragShare - Copyright (C) 2026 Leaf\nSPDX-License-Identifier: GPL-3.0-only",
+                license = GPL_V3,
+            )
+        }
+
+        item(key = "apache-title") {
+            SmallTitle(text = "Apache License 2.0")
+        }
+        item(key = "apache-license") {
+            LicenseTextCard(
+                title = "Apache License 2.0",
+                notices = "适用组件\nMiuix for Compose、AndroidX、Jetpack Compose、AppIconLoader、Xposed API",
+                license = APACHE_LICENSE_2_0,
+            )
         }
     }
 }
@@ -168,20 +82,8 @@ private fun LicenseTextCard(
     title: String,
     notices: String,
     license: String,
-    backdrop: LayerBackdrop?,
-    glassColors: BlurColors?,
-    surfaceColor: Color,
 ) {
-    Card(
-        modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .dragShareGlass(
-                backdrop = backdrop,
-                colors = glassColors,
-                shape = RoundedCornerShape(16.dp),
-            ),
-        colors = CardDefaults.defaultColors(color = surfaceColor),
-    ) {
+    AppCard(Modifier.nextCard()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

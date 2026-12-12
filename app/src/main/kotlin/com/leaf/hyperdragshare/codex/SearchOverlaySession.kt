@@ -69,12 +69,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Forward
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Link
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Forward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.theme.ThemeController
 
 /** One search state and WebView implementation shared by the overlay and legacy Activity host. */
@@ -435,13 +436,13 @@ private fun SearchPanel(
                         },
                     )
                 }
-                OverlayIconAction(MiuixIcons.Search, MiuixTheme.colorScheme.primary,
+                OverlayIconAction(MiuixIcons.Symbol.Search.toImageVector(), MiuixTheme.colorScheme.primary,
                     onClick = {
                         focusManager.clearFocus()
                         keyboard?.hide()
                         onSubmit()
                     }, contentDescription = stringResource(R.string.search_submit))
-                OverlayIconAction(MiuixIcons.Close, MiuixTheme.colorScheme.onSurface,
+                OverlayIconAction(MiuixIcons.Symbol.Close1.toImageVector(), MiuixTheme.colorScheme.onSurface,
                     onClick = close, contentDescription = stringResource(R.string.search_close))
             }
 
@@ -529,15 +530,15 @@ private fun SearchPanel(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OverlayIconAction(MiuixIcons.Back, MiuixTheme.colorScheme.onSurface,
+                OverlayIconAction(MiuixIcons.Symbol.Back.toImageVector(), MiuixTheme.colorScheme.onSurface,
                     enabled = canNavigateBack, onClick = onBack,
                     contentDescription = stringResource(R.string.search_back))
-                OverlayIconAction(MiuixIcons.Forward, MiuixTheme.colorScheme.onSurface,
+                OverlayIconAction(MiuixIcons.Symbol.Forward.toImageVector(), MiuixTheme.colorScheme.onSurface,
                     enabled = canNavigateForward, onClick = onForward,
                     contentDescription = stringResource(R.string.search_forward))
-                OverlayIconAction(MiuixIcons.Refresh, MiuixTheme.colorScheme.onSurface,
+                OverlayIconAction(MiuixIcons.Symbol.Refresh.toImageVector(), MiuixTheme.colorScheme.onSurface,
                     onClick = onRefresh, contentDescription = stringResource(R.string.search_refresh))
-                OverlayIconAction(MiuixIcons.Link, MiuixTheme.colorScheme.onSurface,
+                OverlayIconAction(MiuixIcons.Symbol.Link.toImageVector(), MiuixTheme.colorScheme.onSurface,
                     onClick = onOpenInBrowser, contentDescription = stringResource(R.string.search_open_browser))
             }
         }

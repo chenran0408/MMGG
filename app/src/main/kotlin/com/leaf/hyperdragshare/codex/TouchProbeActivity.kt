@@ -1,5 +1,14 @@
 package com.leaf.hyperdragshare.codex
 
+import com.hyperglass.ui.util.AppDialog
+
+import com.hyperglass.ui.theme.HyperAppTheme
+import com.hyperglass.ui.theme.setHyperContent
+import com.hyperglass.ui.theme.LocalHyperTheme
+import com.hyperglass.ui.util.PageScaffold
+import com.hyperglass.ui.util.AppCard
+import com.hyperglass.ui.util.firstCard
+import com.hyperglass.ui.util.nextCard
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -10,13 +19,11 @@ import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,20 +34,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,21 +55,11 @@ import com.leaf.hyperdragshare.codex.touchprobe.TouchProfileRegistry
 import com.leaf.hyperdragshare.codex.touchprobe.TouchReportReader
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -158,13 +151,8 @@ class TouchProbeActivity : ComponentActivity() {
             finish()
             return
         }
-        setContent {
-            val dark = isSystemInDarkTheme()
-            MiuixTheme(
-                controller = remember(dark) {
-                    ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
-                },
-            ) {
+        setHyperContent { theme ->
+            HyperAppTheme(theme) {
                 TouchProbeScreen(
                     state = uiState,
                     onBack = { finish() },
@@ -573,21 +561,10 @@ private fun TouchProbeScreen(
         state.snapshot,
         state.status,
     )
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = "触控报告内测",
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = "返回",
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                },
-            )
-        },
+    PageScaffold(
+        title = "触控报告内测",
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
         bottomBar = {
             Column(
                 modifier = Modifier
@@ -620,136 +597,150 @@ private fun TouchProbeScreen(
 
             }
         },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 12.dp,
-                bottom = 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Card(
-                    colors = CardDefaults.defaultColors(
-                        color = MiuixTheme.colorScheme.surfaceContainer,
-                    ),
+        dialogs = {
+            if (showClearConfirm) {
+                AppDialog(
+                    show = true,
+                    title = "清空全部记录？",
+                    summary = "会删除本页累计的触控读数、有效和无效样本，以及当前的指腹判断结果。"
+                        + "连接状态会保留。已经导出或分享的文件不会删除。",
+                    onDismissRequest = { showClearConfirm = false },
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "测试说明",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onSurface,
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextButton(
+                            text = "取消",
+                            modifier = Modifier.weight(1f),
+                            onClick = { showClearConfirm = false },
                         )
-                        Text(
-                            text = "这个测试会检查手机能否分辨“指尖”和“拇指指腹”按压。"
-                                + "请按下面的四步操作，两类样本各做 3 次。",
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.onSurface,
+                        TextButton(
+                            text = "确认清空",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                showClearConfirm = false
+                                onClear()
+                            },
                         )
+                    }
+                }
+            }
+        },
+    ) {
+        item {
+            AppCard(Modifier.firstCard()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "测试说明",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "这个测试会检查手机能否分辨“指尖”和“拇指指腹”按压。"
+                            + "请按下面的四步操作，两类样本各做 3 次。",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "只读测试：不改系统，不启用新功能，也不影响取词、长按和拖拽。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+        }
+
+        item {
+            AppCard(Modifier.nextCard()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (state.connection != null && state.running
+                            && state.status.startsWith("连接成功")) {
+                            "连接成功，可以开始测试"
+                        } else {
+                            state.status
+                        },
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    if (state.connection != null) {
                         Text(
-                            text = "只读测试：不改系统，不启用新功能，也不影响取词、长按和拖拽。",
+                            text = if (compatibility.classification ==
+                                TouchProfileRegistry.LayoutClassification.REFERENCE_STATIC) {
+                                "两类真实单指样本通过后，手机返回的数据可用于后续触发适配。"
+                            } else {
+                                "继续完成两类真实单指样本，页面会自动判断是否可用。"
+                            },
                             fontSize = 13.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
-                }
-            }
-
-            item {
-                Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val map = state.connection?.map
+                    if (map != null) {
                         Text(
-                            text = if (state.connection != null && state.running
-                                && state.status.startsWith("连接成功")) {
-                                "连接成功，可以开始测试"
-                            } else {
-                                state.status
-                            },
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onSurface,
+                            text = "${map.properties["ro.product.model"].orEmpty()} · "
+                                + "触控服务 ${map.pid}",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
-                        if (state.connection != null) {
-                            Text(
-                                text = if (compatibility.classification ==
-                                    TouchProfileRegistry.LayoutClassification.REFERENCE_STATIC) {
-                                    "两类真实单指样本通过后，手机返回的数据可用于后续触发适配。"
-                                } else {
-                                    "继续完成两类真实单指样本，页面会自动判断是否可用。"
-                                },
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        val map = state.connection?.map
-                        if (map != null) {
-                            Text(
-                                text = "${map.properties["ro.product.model"].orEmpty()} · "
-                                    + "触控服务 ${map.pid}",
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (state.running) {
-                                TextButton(
-                                    text = "停止检测",
-                                    enabled = !state.captureActive,
-                                    onClick = onStop,
-                                )
-                            } else {
-                                TextButton(
-                                    text = if (state.snapshot.frames == 0L) "开始检测" else "重新检测",
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    onClick = onStart,
-                                )
-                            }
-                        }
                     }
-                }
-            }
-
-            if (!state.running || state.connection == null) {
-                item {
-                    SmallTitle("怎么测试 · 每类各 3 次")
-                    Card {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            TestInstructionStep(
-                                number = "1",
-                                title = "开始检测",
-                                body = "点“开始检测”，等待页面显示“连接成功，可以开始测试”。",
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (state.running) {
+                            TextButton(
+                                text = "停止检测",
+                                enabled = !state.captureActive,
+                                onClick = onStop,
                             )
-                            TestInstructionStep(
-                                number = "2",
-                                title = "采集指尖",
-                                body = "选择“指尖”，点“开始采集指尖”，再单指按住采样区约 1 秒后抬起。"
-                                    + "抬起后会自动准备下一次，做 3 次即可。",
-                            )
-                            TestInstructionStep(
-                                number = "3",
-                                title = "采集拇指指腹",
-                                body = "切到“拇指指腹”，点一次“开始采集拇指指腹”，"
-                                    + "再单指按住采样区约 1 秒后抬起；同样做 3 次。",
-                            )
-                            TestInstructionStep(
-                                number = "4",
-                                title = "检查并导出结果",
-                                body = "检查指尖和拇指指腹各 3 个样本后，点“导出触控报告”并选择保存位置。"
-                                    + "保存后可继续分享到其他应用；需要适配的机型可选择附带算法库。",
+                        } else {
+                            TextButton(
+                                text = if (state.snapshot.frames == 0L) "开始检测" else "重新检测",
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                onClick = onStart,
                             )
                         }
                     }
                 }
             }
+        }
 
-            if (state.running && state.connection != null) {
-                item {
-                    SmallTitle("选择本次按压方式")
+        if (!state.running || state.connection == null) {
+            item {
+                SmallTitle("怎么测试 · 每类各 3 次")
+                AppCard(Modifier.nextCard()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TestInstructionStep(
+                            number = "1",
+                            title = "开始检测",
+                            body = "点“开始检测”，等待页面显示“连接成功，可以开始测试”。",
+                        )
+                        TestInstructionStep(
+                            number = "2",
+                            title = "采集指尖",
+                            body = "选择“指尖”，点“开始采集指尖”，再单指按住采样区约 1 秒后抬起。"
+                                + "抬起后会自动准备下一次，做 3 次即可。",
+                        )
+                        TestInstructionStep(
+                            number = "3",
+                            title = "采集拇指指腹",
+                            body = "切到“拇指指腹”，点一次“开始采集拇指指腹”，"
+                                + "再单指按住采样区约 1 秒后抬起；同样做 3 次。",
+                        )
+                        TestInstructionStep(
+                            number = "4",
+                            title = "检查并导出结果",
+                            body = "检查指尖和拇指指腹各 3 个样本后，点“导出触控报告”并选择保存位置。"
+                                + "保存后可继续分享到其他应用；需要适配的机型可选择附带算法库。",
+                        )
+                    }
+                }
+            }
+        }
+
+        if (state.running && state.connection != null) {
+            item {
+                SmallTitle("选择本次按压方式")
+                Column(Modifier.nextCard()) {
                     TabRow(
                         tabs = TouchProbeCollector.Group.entries.map { it.label },
                         selectedTabIndex = TouchProbeCollector.Group.entries.indexOf(group),
@@ -850,236 +841,158 @@ private fun TouchProbeScreen(
                         }
                     }
                 }
-            }
+                }
+        }
 
-            if (state.snapshot.gestureSamples.isNotEmpty()) {
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "本次判断",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-                            val fingertip = state.snapshot.fingertipPeak()
-                            val thumb = state.snapshot.minimumThumbPeak()
-                            Text(
-                                text = if (fingertip > 0 && thumb > 0) {
-                                    if (state.snapshot.hasSeparation()) {
-                                        "已观察到可区分数据"
-                                    } else {
-                                        "本次暂未观察到可区分数据"
-                                    }
+        if (state.snapshot.gestureSamples.isNotEmpty()) {
+            item {
+                AppCard(Modifier.nextCard()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "本次判断",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        val fingertip = state.snapshot.fingertipPeak()
+                        val thumb = state.snapshot.minimumThumbPeak()
+                        Text(
+                            text = if (fingertip > 0 && thumb > 0) {
+                                if (state.snapshot.hasSeparation()) {
+                                    "已观察到可区分数据"
                                 } else {
-                                    "两类有效样本不足，还需要继续采集"
-                                },
-                                fontSize = 14.sp,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
+                                    "本次暂未观察到可区分数据"
+                                }
+                            } else {
+                                "两类有效样本不足，还需要继续采集"
+                            },
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
+        }
 
-            if (!state.running || state.connection == null) {
-                item {
-                SmallTitle("测试结果能说明什么")
-                Card(
-                    colors = CardDefaults.defaultColors(
-                        color = MiuixTheme.colorScheme.surfaceContainer,
-                    ),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!state.running || state.connection == null) {
+            item {
+            SmallTitle("测试结果能说明什么")
+                AppCard(Modifier.nextCard()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "能区分：手机是否返回了不同的指尖、指腹数值。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "能复用：这个规律能否用于后续小米机型的拇指触发适配。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "哪里失败：是没连上、按得太短、多指，还是系统返回的数据不同。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "本次只收集数据，不会启用拇指触发。具体字段和地址会在导出报告中一并提供。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            }
+        }
+
+        if (state.snapshot.gestureSamples.isNotEmpty()) {
+            item {
+                SmallTitle("本次样本记录")
+                AppCard(Modifier.nextCard()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.snapshot.gestureSamples.takeLast(5).reversed().forEachIndexed { index, sample ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${sample.group.label} · ${if (sample.valid) "有效" else "无效"}",
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (sample.valid) {
+                                            MiuixTheme.colorScheme.primary
+                                        } else {
+                                            MiuixTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                    Text(
+                                        text = if (sample.valid) {
+                                            "已获得有效单指读数，已计入本组统计"
+                                        } else {
+                                            sample.invalidReason
+                                        },
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
+                            if (index != state.snapshot.gestureSamples.takeLast(5).lastIndex) {
+                                Spacer(Modifier.height(2.dp))
+                            }
+                        }
+                        BasicComponent(
+                            title = "撤销上次",
+                            summary = "移除最近一次样本，并重新计算分组结果",
+                            enabled = !state.captureActive,
+                            onClick = onUndo,
+                        )
+                        BasicComponent(
+                            title = "清空全部记录",
+                            summary = "删除当前读数、样本和判断结果",
+                            enabled = !state.captureActive,
+                            onClick = { showClearConfirm = true },
+                        )
+                    }
+                }
+            }
+        }
+
+        state.connection?.let {
+            item {
+                AppCard(Modifier.nextCard()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
-                            text = "能区分：手机是否返回了不同的指尖、指腹数值。",
-                            fontSize = 13.sp,
+                            text = "兼容信息",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "能复用：这个规律能否用于后续小米机型的拇指触发适配。",
+                            text = "参考缓冲区：${referenceBufferLabel(compatibility)}",
                             fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
                             color = MiuixTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "哪里失败：是没连上、按得太短、多指，还是系统返回的数据不同。",
+                            text = "算法库：${if (compatibility.matchKind ==
+                                TouchProfileRegistry.MatchKind.EXACT_LIBRARY) {
+                                "已识别，可继续验证"
+                            } else if (compatibility.matchKind ==
+                                TouchProfileRegistry.MatchKind.CODE_SIGNATURE_CANDIDATE) {
+                                "版本接近，需要真实按压确认"
+                            } else {
+                                "尚未适配，仅安全收集诊断信息"
+                            }}",
                             fontSize = 13.sp,
-                            color = MiuixTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Text(
-                            text = "本次只收集数据，不会启用拇指触发。具体字段和地址会在导出报告中一并提供。",
+                            text = "地址变化不代表设备不支持；完成两类样本后会自动复核。"
+                                + "完整地址和哈希只写入导出报告。",
                             fontSize = 13.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
-                }
-                }
-            }
-
-            if (state.snapshot.gestureSamples.isNotEmpty()) {
-                item {
-                    SmallTitle("本次样本记录")
-                    Card {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            state.snapshot.gestureSamples.takeLast(5).reversed().forEachIndexed { index, sample ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${sample.group.label} · ${if (sample.valid) "有效" else "无效"}",
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (sample.valid) {
-                                                MiuixTheme.colorScheme.primary
-                                            } else {
-                                                MiuixTheme.colorScheme.onSurface
-                                            },
-                                        )
-                                        Text(
-                                            text = if (sample.valid) {
-                                                "已获得有效单指读数，已计入本组统计"
-                                            } else {
-                                                sample.invalidReason
-                                            },
-                                            fontSize = 12.sp,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
-                                }
-                                if (index != state.snapshot.gestureSamples.takeLast(5).lastIndex) {
-                                    Spacer(Modifier.height(2.dp))
-                                }
-                            }
-                            BasicComponent(
-                                title = "撤销上次",
-                                summary = "移除最近一次样本，并重新计算分组结果",
-                                enabled = !state.captureActive,
-                                onClick = onUndo,
-                            )
-                            BasicComponent(
-                                title = "清空全部记录",
-                                summary = "删除当前读数、样本和判断结果",
-                                enabled = !state.captureActive,
-                                onClick = { showClearConfirm = true },
-                            )
-                        }
-                    }
-                }
-            }
-
-            state.connection?.let {
-                item {
-                    Card(colors = CardDefaults.defaultColors(
-                        color = MiuixTheme.colorScheme.surfaceContainer,
-                    )) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(
-                                text = "兼容信息",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "参考缓冲区：${referenceBufferLabel(compatibility)}",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "算法库：${if (compatibility.matchKind ==
-                                    TouchProfileRegistry.MatchKind.EXACT_LIBRARY) {
-                                    "已识别，可继续验证"
-                                } else if (compatibility.matchKind ==
-                                    TouchProfileRegistry.MatchKind.CODE_SIGNATURE_CANDIDATE) {
-                                    "版本接近，需要真实按压确认"
-                                } else {
-                                    "尚未适配，仅安全收集诊断信息"
-                                }}",
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            Text(
-                                text = "地址变化不代表设备不支持；完成两类样本后会自动复核。"
-                                    + "完整地址和哈希只写入导出报告。",
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showClearConfirm) {
-        TouchProbeDialog(
-            title = "清空全部记录？",
-            summary = "会删除本页累计的触控读数、有效和无效样本，以及当前的指腹判断结果。"
-                + "连接状态会保留。已经导出或分享的文件不会删除。",
-            onDismissRequest = { showClearConfirm = false },
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(
-                    text = "取消",
-                    modifier = Modifier.weight(1f),
-                    onClick = { showClearConfirm = false },
-                )
-                TextButton(
-                    text = "确认清空",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        showClearConfirm = false
-                        onClear()
-                    },
-                )
-            }
-        }
-    }
-
-
-}
-
-@Composable
-private fun TouchProbeDialog(
-    title: String,
-    summary: String,
-    onDismissRequest: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-            usePlatformDefaultWidth = false,
-        ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MiuixTheme.colorScheme.background.copy(alpha = .45f))
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = summary,
-                        fontSize = 14.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    content()
                 }
             }
         }
@@ -1139,4 +1052,3 @@ private fun referenceBufferLabel(
         TouchProfileRegistry.LayoutClassification.UNREADABLE -> "无法验证"
     }
 }
-

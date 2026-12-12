@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.HyperGlass" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#08785B</item>
+        <item name="android:windowBackground">@color/hyperglass_window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/hyperglass_window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
+    <color name="hyperglass_window_background">#FFF7F7F7</color>
+</resources>

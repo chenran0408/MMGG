@@ -1,5 +1,16 @@
 package com.leaf.hyperdragshare.codex
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.hyperglass.ui.component.effect.BgEffectBackground
+import com.hyperglass.ui.theme.LocalHyperTheme
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import com.hyperglass.ui.util.GlassPageBar
+import com.hyperglass.ui.util.PageBackButton
+import com.hyperglass.ui.util.LocalPageBackdrop
+import com.hyperglass.ui.util.LocalOs4Ui
+import com.hyperglass.ui.util.rememberBlurBackdrop
+import com.hyperglass.ui.util.AppCard
+import com.hyperglass.ui.util.firstCard
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -52,7 +63,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -60,10 +70,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import com.hyperglass.ui.util.AppDialog
 import top.yukonga.miuix.kmp.basic.TooltipAnchorPosition
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.TooltipDefaults
@@ -111,29 +121,37 @@ fun HoneycombInlineEditor(
 @Composable
 private fun HoneycombEditorScreen(configStore: ConfigStore, onBack: () -> Unit) {
     var editing by remember(configStore) { mutableStateOf(false) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = "蜂巢位置",
-                largeTitle = "蜂巢位置",
-                navigationIcon = { HoneycombIconAction("返回", MiuixIcons.Back, onBack) },
-                actions = {
-                    HoneycombIconAction(
-                        description = if (editing) "完成编辑" else "编辑位置",
-                        imageVector = if (editing) MiuixIcons.Ok else MiuixIcons.Edit,
-                        onClick = { editing = !editing },
-                    )
-                },
-            )
-        },
-    ) { contentPadding ->
-        HoneycombEditorContent(
-            configStore = configStore,
-            revision = null,
-            inline = false,
-            modifier = Modifier.fillMaxSize().padding(contentPadding),
-            fullPageEditing = editing,
+    val backdrop = rememberBlurBackdrop()
+    val actions: @Composable () -> Unit = {
+        HoneycombIconAction(
+            description = if (editing) "完成编辑" else "编辑位置",
+            imageVector = if (editing) MiuixIcons.Symbol.Ok.toImageVector() else MiuixIcons.Symbol.Edit.toImageVector(),
+            onClick = { editing = !editing },
         )
+    }
+    CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
+        Scaffold(
+            topBar = {
+                if (LocalOs4Ui.current) {
+                    GlassPageBar("蜂巢位置", backdrop, null, onBack, expandable = false, actions = { actions() })
+                } else {
+                    TopAppBar(title = "蜂巢位置", navigationIcon = { PageBackButton(onBack) }, actions = { actions() })
+                }
+            },
+        ) { contentPadding ->
+            Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
+                if (LocalHyperTheme.current.dynamicBackground) {
+                    BgEffectBackground(dynamicBackground = true, modifier = Modifier.fillMaxSize(), alpha = { 0.52f }) { }
+                }
+                HoneycombEditorContent(
+                    configStore = configStore,
+                    revision = null,
+                    inline = false,
+                    modifier = Modifier.fillMaxSize().padding(contentPadding),
+                    fullPageEditing = editing,
+                )
+            }
+        }
     }
 }
 
@@ -171,7 +189,8 @@ private fun HoneycombEditorContent(
         operationFeedback = null
     }
 
-    fun refreshPositions(feedback: String, update: () -> Unit) {
+    val feedback = gestureSavedMessage(LocalGesturesRestartPending.current)
+    fun refreshPositions(update: () -> Unit) {
         if (writing) return
         writing = true
         operationFeedback = null
@@ -192,7 +211,7 @@ private fun HoneycombEditorContent(
 
     fun swapSlots(first: Int, second: Int) {
         if (first == second || first < 0 || second < 0) return
-        refreshPositions("已保存；系统界面（SystemUI）会在后续手势读取新布局，无需重启。") {
+        refreshPositions {
             configStore.swapHoneycombSlots(first, second)
         }
     }
@@ -204,13 +223,12 @@ private fun HoneycombEditorContent(
         }
     } else {
         Column(
-            modifier = if (inline) modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                else modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = modifier.firstCard(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
                 val activeDragFrom = dragFrom
                 val activeDragTarget = dragTarget
-                Card(modifier = Modifier.fillMaxWidth()) {
+                AppCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                         Text(
                             text = when {
@@ -308,7 +326,7 @@ private fun HoneycombEditorContent(
             )
         }
         }
-        if (!inline) OverlayDialog(
+        if (!inline) AppDialog(
             show = showCompactConfirmation,
             title = "重新紧凑排列？",
             summary = "将移除空位并重新排列所有蜂巢应用，当前手动位置会被替换。",
@@ -328,7 +346,7 @@ private fun HoneycombEditorContent(
                     onClick = {
                         showCompactConfirmation = false
                         selectedSlot = null
-                        refreshPositions("已保存；系统界面（SystemUI）会在后续手势读取新布局，无需重启。") {
+                        refreshPositions {
                             configStore.compactHoneycombPositions()
                         }
                     },

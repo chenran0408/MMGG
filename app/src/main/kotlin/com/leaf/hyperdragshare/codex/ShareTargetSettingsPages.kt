@@ -1,5 +1,11 @@
 package com.leaf.hyperdragshare.codex
 
+import androidx.compose.foundation.clickable
+import com.hyperglass.ui.theme.LocalHyperTheme
+import com.hyperglass.ui.util.PageScaffold
+import com.hyperglass.ui.util.AppCard
+import com.hyperglass.ui.util.firstCard
+import com.hyperglass.ui.util.nextCard
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -16,13 +22,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -47,19 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Sort
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -96,7 +96,6 @@ internal fun VisibilityPage(
 ) {
     var pageData by remember(context) { mutableStateOf<VisibilityPageData?>(null) }
     var expandedGroupKeys by remember { mutableStateOf(emptySet<String>()) }
-    val scrollBehavior = MiuixScrollBehavior()
     val groups = pageData?.groups.orEmpty()
     val allKeys = remember(pageData) { pageData?.targets?.mapNotNull { it.key() }.orEmpty() }
     val bulkEntry = DropdownEntry(
@@ -140,80 +139,66 @@ internal fun VisibilityPage(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = "拖拽分享目标",
-                largeTitle = "拖拽分享目标",
-                scrollBehavior = scrollBehavior,
-                navigationIcon = { BackNavigationIcon(onClick = onBack) },
-                actions = {
-                    if (pageData != null) {
-                        OverlayIconDropdownMenu(entry = bulkEntry) {
-                            Icon(
-                                imageVector = MiuixIcons.More,
-                                contentDescription = "批量操作",
-                                tint = MiuixTheme.colorScheme.onBackground,
-                            )
-                        }
-                    }
-                },
-            )
+    PageScaffold(
+        title = "拖拽分享目标",
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
+        actions = {
+            if (pageData != null) {
+                OverlayIconDropdownMenu(entry = bulkEntry) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                        contentDescription = "批量操作",
+                        tint = MiuixTheme.colorScheme.onBackground,
+                    )
+                }
+            }
         },
-    ) { paddingValues ->
+    ) {
         if (pageData == null) {
-            LoadingContent(paddingValues)
+            item { LoadingContent(Modifier.fillParentMaxSize()) }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = paddingValues,
-            ) {
-                if (groups.isEmpty()) {
-                    item(key = "visibility-empty") {
-                        Text(
-                            text = "没有找到可用的分享应用",
-                            modifier = Modifier.padding(28.dp),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            if (groups.isEmpty()) {
+                item(key = "visibility-empty") {
+                    Text(
+                        text = "没有找到可用的分享应用",
+                        modifier = Modifier.padding(28.dp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            } else {
+                groups.forEachIndexed { index, group ->
+                    item(key = "visibility-group:${group.key}") {
+                        val expanded = expandedGroupKeys.contains(group.key)
+                        VisibilityGroup(
+                            modifier = if (index == 0) Modifier.firstCard() else Modifier.nextCard(),
+                            group = group,
+                            settings = settings,
+                            expanded = expanded,
+                            appIconBitmap = pageData?.iconBitmaps?.get(group.key),
+                            onToggleExpanded = {
+                                expandedGroupKeys = if (expanded) {
+                                    expandedGroupKeys - group.key
+                                } else {
+                                    expandedGroupKeys + group.key
+                                }
+                            },
+                            onGroupCheckedChange = { checked ->
+                                persist { current ->
+                                    setHiddenTargetKeys(updateTargetVisibility(
+                                        current.hiddenTargetKeys, group.targets.map { it.key() }, checked,
+                                    ))
+                                }
+                            },
+                            onTargetCheckedChange = { target, checked ->
+                                persist { current ->
+                                    setHiddenTargetKeys(updateTargetVisibility(
+                                        current.hiddenTargetKeys, listOf(target.key()), checked,
+                                    ))
+                                }
+                            },
                         )
                     }
-                } else {
-                    groups.forEach { group ->
-                        item(key = "visibility-group:${group.key}") {
-                            val expanded = expandedGroupKeys.contains(group.key)
-                            VisibilityGroup(
-                                group = group,
-                                settings = settings,
-                                expanded = expanded,
-                                appIconBitmap = pageData?.iconBitmaps?.get(group.key),
-                                onToggleExpanded = {
-                                    expandedGroupKeys = if (expanded) {
-                                        expandedGroupKeys - group.key
-                                    } else {
-                                        expandedGroupKeys + group.key
-                                    }
-                                },
-                                onGroupCheckedChange = { checked ->
-                                    persist { current ->
-                                        setHiddenTargetKeys(updateTargetVisibility(
-                                            current.hiddenTargetKeys, group.targets.map { it.key() }, checked,
-                                        ))
-                                    }
-                                },
-                                onTargetCheckedChange = { target, checked ->
-                                    persist { current ->
-                                        setHiddenTargetKeys(updateTargetVisibility(
-                                            current.hiddenTargetKeys, listOf(target.key()), checked,
-                                        ))
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-                item(key = "visibility-spacer") {
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }
@@ -222,6 +207,7 @@ internal fun VisibilityPage(
 
 @Composable
 private fun VisibilityGroup(
+    modifier: Modifier,
     group: TargetGroup,
     settings: DragShareSettings,
     expanded: Boolean,
@@ -238,12 +224,8 @@ private fun VisibilityGroup(
     }
 
     Column {
-        Card(
-            modifier = Modifier
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp),
-            onClick = onToggleExpanded,
-            showIndication = true,
+        AppCard(
+            modifier = modifier.clickable(onClick = onToggleExpanded),
             insideMargin = PaddingValues(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         ) {
             Row(
@@ -309,7 +291,7 @@ private fun VisibilityGroup(
                                     cornerRadius = 16.dp,
                                 ),
                         )
-                        Card(
+                        AppCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(start = 6.dp, end = 12.dp, bottom = 6.dp),
@@ -394,7 +376,6 @@ internal fun OrderPage(
             }
         },
     )
-    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(context, settings.hiddenTargetKeys) {
         loading = true
@@ -412,78 +393,61 @@ internal fun OrderPage(
         loading = false
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = "拖拽分享目标排序",
-                largeTitle = "拖拽分享目标排序",
-                scrollBehavior = scrollBehavior,
-                navigationIcon = { BackNavigationIcon(onClick = onBack) },
-            )
-        },
-    ) { paddingValues ->
+    PageScaffold(
+        title = "拖拽分享目标排序",
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
+        listState = listState,
+        listModifier = Modifier.dragContainer(dragDropState),
+    ) {
         if (loading) {
-            LoadingContent(paddingValues)
+            item { LoadingContent(Modifier.fillParentMaxSize()) }
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .dragContainer(dragDropState),
-                contentPadding = paddingValues,
-            ) {
-                item(key = "order-title") {
-                    if (items.isNotEmpty()) SmallTitle(text = "长按应用拖动排序")
+            item(key = "order-title") {
+                if (items.isNotEmpty()) SmallTitle(text = "长按应用拖动排序")
+            }
+            if (items.isEmpty()) {
+                item(key = "order-empty") {
+                    Text(
+                        text = "没有找到可排序的分享应用",
+                        modifier = Modifier.padding(28.dp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
                 }
-                if (items.isEmpty()) {
-                    item(key = "order-empty") {
-                        Text(
-                            text = "没有找到可排序的分享应用",
-                            modifier = Modifier.padding(28.dp),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                } else {
-                    itemsIndexed(
-                        items = items,
-                        key = { _, target -> target.key() ?: target.hashCode().toString() },
-                    ) { index, target ->
-                        DraggableItem(
-                            dragDropState = dragDropState,
-                            index = index + ORDER_LIST_INDEX_OFFSET,
-                        ) { isDragging ->
-                            Card(
-                                modifier = Modifier
-                                    .padding(horizontal = 12.dp, vertical = 3.dp),
-                                cornerRadius = if (isDragging) 16.dp else 12.dp,
-                                holdDownState = isDragging,
-                            ) {
-                                BasicComponent(
-                                    title = target.label?.toString() ?: target.key(),
-                                    summary = target.packageName(),
-                                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                                    startAction = {
-                                        TargetIcon(
-                                            target = target,
-                                            normalizedBitmap = iconBitmaps[target.packageName()],
-                                        )
-                                    },
-                                    endActions = {
-                                        Icon(
-                                            imageVector = MiuixIcons.Sort,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(22.dp),
-                                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                        )
-                                    },
-                                )
-                            }
+            } else {
+                itemsIndexed(
+                    items = items,
+                    key = { _, target -> target.key() ?: target.hashCode().toString() },
+                ) { index, target ->
+                    DraggableItem(
+                        dragDropState = dragDropState,
+                        index = index + ORDER_LIST_INDEX_OFFSET,
+                    ) { isDragging ->
+                        AppCard(
+                            modifier = Modifier.nextCard(),
+                            cornerRadius = if (isDragging) 16.dp else 12.dp,
+                        ) {
+                            BasicComponent(
+                                title = target.label?.toString() ?: target.key(),
+                                summary = target.packageName(),
+                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                                startAction = {
+                                    TargetIcon(
+                                        target = target,
+                                        normalizedBitmap = iconBitmaps[target.packageName()],
+                                    )
+                                },
+                                endActions = {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    )
+                                },
+                            )
                         }
                     }
-                }
-                item(key = "order-spacer") {
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }

@@ -79,11 +79,12 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Scan
-import top.yukonga.miuix.kmp.icon.extended.SelectAll
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Scan
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
 import java.io.IOException
 import kotlin.math.abs
 
@@ -680,10 +681,10 @@ object StashOverlayPanel {
                         ) {
                             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (preview != null || openedBatchId != null || confirmDelete) {
-                                    OverlayIconAction(MiuixIcons.Back, MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    OverlayIconAction(MiuixIcons.Symbol.Back.toImageVector(), MiuixTheme.colorScheme.onSurfaceVariantActions,
                                         onClick = ::back, contentDescription = "返回内容列表")
                                 } else {
-                                    OverlayIconAction(if (selectionMode) MiuixIcons.Close else MiuixIcons.SelectAll,
+                                    OverlayIconAction(if (selectionMode) MiuixIcons.Symbol.Close1.toImageVector() else MiuixIcons.Symbol.SelectAll.toImageVector(),
                                         if (selectionMode) MiuixTheme.colorScheme.primary
                                         else MiuixTheme.colorScheme.onSurfaceVariantActions,
                                         enabled = !updating && (selectionMode || visibleEntries.isNotEmpty()),
@@ -736,7 +737,7 @@ object StashOverlayPanel {
                                         StashImage(image, 1200, Modifier.fillMaxSize(), ContentScale.Fit)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        OverlayIconAction(MiuixIcons.Scan, MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                        OverlayIconAction(MiuixIcons.Symbol.Scan.toImageVector(), MiuixTheme.colorScheme.onSurfaceVariantActions,
                                             onClick = { recognizePreview(image) }, contentDescription = "识别图片文字")
                                     }
                                 }
@@ -777,14 +778,14 @@ object StashOverlayPanel {
                         if (selectionMode && !confirmDelete && preview == null) {
                             Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                                 val allSelected = visibleEntries.isNotEmpty() && visibleEntries.all { it.id in selectedIds }
-                                OverlayIconAction(MiuixIcons.SelectAll,
+                                OverlayIconAction(MiuixIcons.Symbol.SelectAll.toImageVector(),
                                     if (allSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions,
                                     enabled = !updating && visibleEntries.isNotEmpty(),
                                     onClick = {
                                         val visibleIds = visibleEntries.map { it.id }.toSet()
                                         selectedIds = if (allSelected) selectedIds - visibleIds else selectedIds + visibleIds
                                     }, contentDescription = if (allSelected) "取消当前列表全选" else "全选当前列表")
-                                OverlayIconAction(MiuixIcons.Delete, MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                OverlayIconAction(MiuixIcons.Symbol.Delete.toImageVector(), MiuixTheme.colorScheme.onSurfaceVariantActions,
                                     enabled = !updating && selectedIds.isNotEmpty(),
                                     onClick = { confirmDelete = true }, contentDescription = "移除所选内容")
                             }

@@ -64,9 +64,10 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.theme.ThemeController
 import java.io.IOException
 import java.util.concurrent.ExecutorService
@@ -314,7 +315,7 @@ internal class ScreenOcrSession(
                                         Text(stringResource(R.string.screen_ocr_title), fontSize = 18.sp,
                                             fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                                     }, center = {}, trailing = {
-                                        OverlayIconAction(MiuixIcons.Close, MiuixTheme.colorScheme.onSurface,
+                                        OverlayIconAction(MiuixIcons.Symbol.Close1.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                             onClick = { close() }, contentDescription = "关闭屏幕识字")
                                     },
                                 )
@@ -535,10 +536,10 @@ internal class ScreenOcrSession(
                                     onClick = { onSegment(allText) },
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )
-                                OverlayIconAction(MiuixIcons.Copy, MiuixTheme.colorScheme.onSurface,
+                                OverlayIconAction(MiuixIcons.Symbol.Copy.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                     enabled = !copying, onClick = { onCopy(allText) },
                                     contentDescription = stringResource(R.string.screen_ocr_copy_all))
-                                OverlayIconAction(MiuixIcons.Share, MiuixTheme.colorScheme.onSurface,
+                                OverlayIconAction(MiuixIcons.Symbol.Share.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                     onClick = { onShare(allText) },
                                     contentDescription = stringResource(R.string.screen_ocr_share_all))
                             }
@@ -573,10 +574,10 @@ internal class ScreenOcrSession(
                                 horizontalArrangement = Arrangement.End,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                OverlayIconAction(MiuixIcons.Copy, MiuixTheme.colorScheme.onSurface,
+                                OverlayIconAction(MiuixIcons.Symbol.Copy.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                     enabled = !copying, onClick = { onCopy(line) },
                                     contentDescription = stringResource(R.string.screen_ocr_copy_line))
-                                OverlayIconAction(MiuixIcons.Share, MiuixTheme.colorScheme.onSurface,
+                                OverlayIconAction(MiuixIcons.Symbol.Share.toImageVector(), MiuixTheme.colorScheme.onSurface,
                                     onClick = { onShare(line) },
                                     contentDescription = stringResource(R.string.screen_ocr_share_line))
                             }
@@ -714,7 +715,7 @@ internal class ScreenOcrSession(
                                 fontSize = 13.sp,
                             )
                         }
-                        OverlayIconAction(MiuixIcons.Close, MiuixTheme.colorScheme.onSurface,
+                        OverlayIconAction(MiuixIcons.Symbol.Close1.toImageVector(), MiuixTheme.colorScheme.onSurface,
                             onClick = onCancel, contentDescription = "退出区域选择")
                     }
                 }

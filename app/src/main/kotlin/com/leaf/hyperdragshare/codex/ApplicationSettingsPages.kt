@@ -1,17 +1,17 @@
 package com.leaf.hyperdragshare.codex
 
+import com.hyperglass.ui.theme.LocalHyperTheme
+import com.hyperglass.ui.util.PageScaffold
+import com.hyperglass.ui.util.AppCard
+import com.hyperglass.ui.util.firstCard
+import com.hyperglass.ui.util.nextCard
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,21 +22,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,7 +58,6 @@ internal fun AccessibilityBlacklistPage(
     var apps by remember(context) { mutableStateOf<List<AccessibilityBlacklistApp>?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
-    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(context) {
         apps = null
@@ -72,19 +66,14 @@ internal fun AccessibilityBlacklistPage(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = "应用黑名单",
-                largeTitle = "应用黑名单",
-                scrollBehavior = scrollBehavior,
-                navigationIcon = { BackNavigationIcon(onClick = onBack) },
-            )
-        },
-    ) { paddingValues ->
+    PageScaffold(
+        title = "应用黑名单",
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
+    ) {
         val allApps = apps
         if (allApps == null) {
-            LoadingContent(paddingValues)
+            item { LoadingContent(Modifier.fillParentMaxSize()) }
         } else {
             val query = searchQuery.trim()
             val filteredApps = allApps.filter { app ->
@@ -100,76 +89,45 @@ internal fun AccessibilityBlacklistPage(
                 app.builtInReason == null
                         && !settings.isAccessibilityPackageBlacklisted(app.packageName)
             }
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = paddingValues,
-            ) {
-                item(key = "blacklist-search") {
-                    SearchBar(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        inputField = {
-                            InputField(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                onSearch = { searchExpanded = false },
-                                expanded = searchExpanded,
-                                onExpandedChange = { searchExpanded = it },
-                                label = "搜索 ${allApps.size} 个应用",
-                            )
-                        },
-                        expanded = searchExpanded,
-                        onExpandedChange = { searchExpanded = it },
-                    ) {}
-                }
-                if (filteredApps.isEmpty()) {
-                    item(key = "blacklist-empty") {
-                        Text(
-                            text = "没有匹配的应用",
-                            modifier = Modifier.padding(28.dp),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            item(key = "blacklist-search") {
+                SearchBar(
+                    modifier = Modifier.firstCard(),
+                    inputField = {
+                        InputField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            onSearch = { searchExpanded = false },
+                            expanded = searchExpanded,
+                            onExpandedChange = { searchExpanded = it },
+                            label = "搜索 ${allApps.size} 个应用",
                         )
+                    },
+                    expanded = searchExpanded,
+                    onExpandedChange = { searchExpanded = it },
+                ) {}
+            }
+            if (filteredApps.isEmpty()) {
+                item(key = "blacklist-empty") {
+                    Text(
+                        text = "没有匹配的应用",
+                        modifier = Modifier.padding(28.dp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            } else {
+                if (blacklistedApps.isNotEmpty()) {
+                    item(key = "blacklist-enabled-title") {
+                        SmallTitle(text = "${blacklistedApps.size} 个应用已加入黑名单")
                     }
-                } else {
-                    if (blacklistedApps.isNotEmpty()) {
-                        item(key = "blacklist-enabled-title") {
-                            SmallTitle(text = "${blacklistedApps.size} 个应用已加入黑名单")
-                        }
-                        items(
-                            items = blacklistedApps,
-                            key = { app -> "blacklist:${app.packageName}" },
-                        ) { app ->
-                            AccessibilityBlacklistAppRow(
-                                app = app,
-                                blacklisted = true,
-                                onCheckedChange = { checked ->
-                                    if (app.builtInReason == null) {
-                                        persist { current ->
-                                            val packages = LinkedHashSet(
-                                                current.accessibilityBlacklistedPackages,
-                                            )
-                                            if (checked) packages.add(app.packageName)
-                                            else packages.remove(app.packageName)
-                                            setAccessibilityBlacklistedPackages(packages)
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    if (availableApps.isNotEmpty()) {
-                        item(key = "blacklist-available-title") {
-                            SmallTitle(text = "${availableApps.size} 个应用未加入黑名单")
-                        }
-                        items(
-                            items = availableApps,
-                            key = { app -> "blacklist:${app.packageName}" },
-                        ) { app ->
-                            AccessibilityBlacklistAppRow(
-                                app = app,
-                                blacklisted = false,
-                                onCheckedChange = { checked ->
+                    items(
+                        items = blacklistedApps,
+                        key = { app -> "blacklist:${app.packageName}" },
+                    ) { app ->
+                        AccessibilityBlacklistAppRow(
+                            app = app,
+                            blacklisted = true,
+                            onCheckedChange = { checked ->
+                                if (app.builtInReason == null) {
                                     persist { current ->
                                         val packages = LinkedHashSet(
                                             current.accessibilityBlacklistedPackages,
@@ -178,13 +136,34 @@ internal fun AccessibilityBlacklistPage(
                                         else packages.remove(app.packageName)
                                         setAccessibilityBlacklistedPackages(packages)
                                     }
-                                },
-                            )
-                        }
+                                }
+                            },
+                        )
                     }
                 }
-                item(key = "blacklist-spacer") {
-                    Spacer(modifier = Modifier.height(16.dp))
+                if (availableApps.isNotEmpty()) {
+                    item(key = "blacklist-available-title") {
+                        SmallTitle(text = "${availableApps.size} 个应用未加入黑名单")
+                    }
+                    items(
+                        items = availableApps,
+                        key = { app -> "blacklist:${app.packageName}" },
+                    ) { app ->
+                        AccessibilityBlacklistAppRow(
+                            app = app,
+                            blacklisted = false,
+                            onCheckedChange = { checked ->
+                                persist { current ->
+                                    val packages = LinkedHashSet(
+                                        current.accessibilityBlacklistedPackages,
+                                    )
+                                    if (checked) packages.add(app.packageName)
+                                    else packages.remove(app.packageName)
+                                    setAccessibilityBlacklistedPackages(packages)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -201,26 +180,20 @@ internal fun GameAppsPage(
     var apps by remember(context) { mutableStateOf<List<AccessibilityBlacklistApp>?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
-    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(context) {
         apps = null
         apps = withContext(Dispatchers.IO) { queryAccessibilityBlacklistApps(context) }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = "手动添加游戏",
-                largeTitle = "手动添加游戏",
-                scrollBehavior = scrollBehavior,
-                navigationIcon = { BackNavigationIcon(onClick = onBack) },
-            )
-        },
-    ) { paddingValues ->
+    PageScaffold(
+        title = "手动添加游戏",
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
+    ) {
         val allApps = apps
         if (allApps == null) {
-            LoadingContent(paddingValues)
+            item { LoadingContent(Modifier.fillParentMaxSize()) }
         } else {
             val query = searchQuery.trim()
             val filteredApps = allApps.filter { app ->
@@ -236,76 +209,68 @@ internal fun GameAppsPage(
             }.sortedBy { app ->
                 if (app.packageName in settings.manualGamePackages) 0 else 1
             }
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = paddingValues,
-            ) {
-                item(key = "game-picker-description") {
-                    Text(
-                        text = "系统游戏类别和常见游戏会自动识别。也可手动选择应用；自动取词和 Hyper 手势都会避让所选应用。",
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 13.sp,
-                    )
-                    SearchBar(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        inputField = {
-                            InputField(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                onSearch = { searchExpanded = false },
-                                expanded = searchExpanded,
-                                onExpandedChange = { searchExpanded = it },
-                                label = "搜索 ${allApps.size} 个应用",
-                            )
-                        },
-                        expanded = searchExpanded,
-                        onExpandedChange = { searchExpanded = it },
-                    ) {}
-                }
-                if (filteredApps.isEmpty()) {
-                    item(key = "game-picker-empty") {
-                        Text(
-                            text = "没有匹配的应用",
-                            modifier = Modifier.padding(28.dp),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            item(key = "game-picker-description") {
+                Text(
+                    text = "系统游戏类别和常见游戏会自动识别。也可手动选择应用；自动取词和 Hyper 手势都会避让所选应用。",
+                    modifier = Modifier.firstCard().padding(horizontal = 8.dp),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = 13.sp,
+                )
+                SearchBar(
+                    modifier = Modifier.nextCard(),
+                    inputField = {
+                        InputField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            onSearch = { searchExpanded = false },
+                            expanded = searchExpanded,
+                            onExpandedChange = { searchExpanded = it },
+                            label = "搜索 ${allApps.size} 个应用",
                         )
+                    },
+                    expanded = searchExpanded,
+                    onExpandedChange = { searchExpanded = it },
+                ) {}
+            }
+            if (filteredApps.isEmpty()) {
+                item(key = "game-picker-empty") {
+                    Text(
+                        text = "没有匹配的应用",
+                        modifier = Modifier.padding(28.dp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            } else {
+                if (recognizedGames.isNotEmpty()) {
+                    item(key = "game-picker-recognized-title") {
+                        SmallTitle(text = "已按类别或常见名单识别")
                     }
-                } else {
-                    if (recognizedGames.isNotEmpty()) {
-                        item(key = "game-picker-recognized-title") {
-                            SmallTitle(text = "已按类别或常见名单识别")
-                        }
-                        items(recognizedGames, key = { "game:${it.packageName}" }) { app ->
-                            GamePickerAppRow(app, settings.manualGamePackages) { checked ->
-                                persist { current ->
-                                    val packages = LinkedHashSet(current.manualGamePackages)
-                                    if (checked) packages.add(app.packageName)
-                                    else packages.remove(app.packageName)
-                                    setManualGamePackages(packages)
-                                }
-                            }
-                        }
-                    }
-                    if (otherApps.isNotEmpty()) {
-                        item(key = "game-picker-other-title") {
-                            SmallTitle(text = "其他应用 · 手动添加")
-                        }
-                        items(otherApps, key = { "game:${it.packageName}" }) { app ->
-                            GamePickerAppRow(app, settings.manualGamePackages) { checked ->
-                                persist { current ->
-                                    val packages = LinkedHashSet(current.manualGamePackages)
-                                    if (checked) packages.add(app.packageName)
-                                    else packages.remove(app.packageName)
-                                    setManualGamePackages(packages)
-                                }
+                    items(recognizedGames, key = { "game:${it.packageName}" }) { app ->
+                        GamePickerAppRow(app, settings.manualGamePackages) { checked ->
+                            persist { current ->
+                                val packages = LinkedHashSet(current.manualGamePackages)
+                                if (checked) packages.add(app.packageName)
+                                else packages.remove(app.packageName)
+                                setManualGamePackages(packages)
                             }
                         }
                     }
                 }
-                item(key = "game-picker-spacer") { Spacer(modifier = Modifier.height(16.dp)) }
+                if (otherApps.isNotEmpty()) {
+                    item(key = "game-picker-other-title") {
+                        SmallTitle(text = "其他应用 · 手动添加")
+                    }
+                    items(otherApps, key = { "game:${it.packageName}" }) { app ->
+                        GamePickerAppRow(app, settings.manualGamePackages) { checked ->
+                            persist { current ->
+                                val packages = LinkedHashSet(current.manualGamePackages)
+                                if (checked) packages.add(app.packageName)
+                                else packages.remove(app.packageName)
+                                setManualGamePackages(packages)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -319,11 +284,7 @@ private fun GamePickerAppRow(
 ) {
     val knownGame = app.isGameCategory || GameCapturePolicy.isBuiltInGame(app.packageName)
     val checked = app.packageName in manualGamePackages
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp),
-    ) {
+    AppCard(Modifier.nextCard()) {
         BasicComponent(
             startAction = {
                 AccessibilityBlacklistAppIcon(app, modifier = Modifier.padding(end = 10.dp))
@@ -369,11 +330,7 @@ private fun AccessibilityBlacklistAppRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val editable = app.builtInReason == null
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp),
-    ) {
+    AppCard(Modifier.nextCard()) {
         BasicComponent(
             startAction = {
                 AccessibilityBlacklistAppIcon(

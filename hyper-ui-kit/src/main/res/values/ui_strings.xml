@@ -1,0 +1,32 @@
+<resources>
+    <string name="settings_theme">主题</string>
+    <string name="ui_style">界面风格</string>
+    <string name="ui_style_os4">OS4</string>
+    <string name="ui_style_os3">OS3</string>
+    <string name="card_glass">卡片柔光玻璃</string>
+    <string name="card_glass_summary">给卡片加上描边和阴影</string>
+    <string name="theme_mode">主题模式</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_monet_system">Monet 跟随系统</string>
+    <string name="theme_monet_light">Monet 浅色</string>
+    <string name="theme_monet_dark">Monet 深色</string>
+    <string name="floating_navbar">悬浮导航栏</string>
+    <string name="floating_navbar_summary">使用悬浮样式的底部导航栏</string>
+    <string name="liquid_glass">液态玻璃效果</string>
+    <string name="liquid_glass_summary">iOS 风格的液态玻璃模糊效果</string>
+    <string name="blur_enabled">背景模糊</string>
+    <string name="blur_enabled_summary">启用导航栏和底栏的背景模糊效果</string>
+    <string name="accent_title">主题强调色</string>
+    <string name="accent_default">主题默认</string>
+    <string name="accent_blue">蓝色</string>
+    <string name="accent_teal">青绿色</string>
+    <string name="accent_purple">紫色</string>
+    <string name="accent_orange">橙色</string>
+    <string name="accent_custom">%1$s · 自定义配色</string>
+    <string name="accent_custom_name">自定义</string>
+    <string name="dynamic_background">背景流光</string>
+    <string name="dynamic_background_summary">播放澎湃 OS 的动态背景</string>
+    <string name="glass_navigation">液态玻璃底栏</string>
+</resources>
