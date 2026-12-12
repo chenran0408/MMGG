@@ -153,4 +153,10 @@ class SettingsCatalogNavigationTest {
             ShadowLooper.shadowMainLooper().idle()
         }
     }
+
+    @Test fun everyFeatureTabEntryExplainsItsPurpose() {
+        SettingModule.entries.filterNot { it == SettingModule.GENERAL }.forEach {
+            assertTrue(it.title, !it.featureSummary().isNullOrBlank())
+        }
+    }
 }

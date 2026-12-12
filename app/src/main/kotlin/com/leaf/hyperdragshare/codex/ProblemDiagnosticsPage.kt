@@ -119,6 +119,12 @@ internal fun diagnosticMissingLogMessage(reason: String?): String? = when (reaso
     "没有可导出的结构化运行诊断记录。" -> "尚无可导出的操作追踪记录"
     else -> "当前无法读取运行日志"
 }
+internal fun diagnosticModeSummary(full: Boolean) = if (full) {
+    "完整模式 · 包含正文，凭据、令牌和密码字段仍会脱敏"
+} else {
+    "默认模式 · 隐去正文、凭据、令牌和密码字段"
+}
+
 
 @Composable
 internal fun ProblemDiagnosticsPage(
@@ -132,6 +138,7 @@ internal fun ProblemDiagnosticsPage(
     var missingLogReason by rememberSaveable { mutableStateOf<String?>(null) }
     val session = remember { DiagnosticExportSession(pendingPickerToken) }
     val appContext = context.applicationContext
+    var fullDiagnostics by remember { mutableStateOf(DragShareSettings.readFullDiagnostics(appContext)) }
     val scope = rememberCoroutineScope()
     var phase by remember { mutableStateOf(if (pendingPickerToken == null) null else "选择保存位置") }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
@@ -167,6 +174,7 @@ internal fun ProblemDiagnosticsPage(
                     }
                 },
                 share = {
+                    phase = "正在打开分享面板…"
                     val uri = FileProvider.getUriForFile(
                         appContext,
                         "${BuildConfig.APPLICATION_ID}.updates",
@@ -190,13 +198,12 @@ internal fun ProblemDiagnosticsPage(
                 DiagnosticExportOutcome.SAVE_FAILED -> {
                     phase = null
                     status = "保存诊断 ZIP 失败，请重试"
-                    Toast.makeText(context, status, Toast.LENGTH_LONG).show()
                 }
                 DiagnosticExportOutcome.SAVED_CHOOSER_OPENED,
                 DiagnosticExportOutcome.SHARE_FAILED -> {
                     phase = null
                     status = buildString {
-                        append(if (outcome == DiagnosticExportOutcome.SAVED_CHOOSER_OPENED) "诊断包已保存" else "诊断包已保存，无法打开分享面板")
+                        append(if (outcome == DiagnosticExportOutcome.SAVED_CHOOSER_OPENED) "诊断包已保存，已打开分享面板" else "诊断包已保存，无法打开分享面板")
                         missingLogReason?.let {
                             append("；诊断说明：").append(it)
                         }
@@ -204,9 +211,6 @@ internal fun ProblemDiagnosticsPage(
                 }
             }
             generatedFile = null
-            if (outcome == DiagnosticExportOutcome.SHARE_FAILED) {
-                Toast.makeText(context, "诊断包已保存，但无法打开分享面板", Toast.LENGTH_LONG).show()
-            }
         }
     }
 
@@ -219,7 +223,8 @@ internal fun ProblemDiagnosticsPage(
             SmallTitle("诊断包")
             AppCard(Modifier.nextCard()) {
                 ArrowPreference(
-                    title = phase ?: "导出诊断 ZIP",
+                    title = "导出诊断 ZIP",
+                    summary = diagnosticModeSummary(fullDiagnostics),
                     enabled = phase == null,
                     onClick = {
                         val token = session.begin() ?: return@ArrowPreference
@@ -246,12 +251,11 @@ internal fun ProblemDiagnosticsPage(
                                 generatedFile = null
                                 phase = null
                                 status = "生成诊断 ZIP 失败，请重试"
-                                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
                             }
                         }
                     },
                 )
-                status?.let {
+                (phase ?: status)?.let {
                     BasicComponent(
                         title = it,
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -272,12 +276,10 @@ internal fun ProblemDiagnosticsPage(
         item("problem-diagnostics-full-mode") {
             SmallTitle("导出选项")
             AppCard(Modifier.nextCard()) {
-                var fullDiagnostics by remember {
-                    mutableStateOf(DragShareSettings.readFullDiagnostics(appContext))
-                }
                 SwitchPreference(
                     title = "完整诊断模式",
-                    summary = "开启后导出的诊断包原样记录堆栈、异常与操作细节，仅凭据字段脱敏；默认关闭",
+                    summary = "导出时保留正文和操作细节。两种模式都保留堆栈和异常信息。",
+                    enabled = phase == null,
                     checked = fullDiagnostics,
                     onCheckedChange = { enabled ->
                         fullDiagnostics = enabled

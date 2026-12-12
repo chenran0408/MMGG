@@ -20,12 +20,16 @@ import java.time.Duration
 class BigBangPanelSessionTest {
     @Test
     fun directActionFollowsCompletedSelectionAndReturnsToOriginalWhenCleared() {
+        val dragged = mutableListOf<String>()
         val host = object : BigBangPanelSession.Actions {
             override fun dismiss() = error("Selection must leave the panel open")
             override fun collapse() = Unit
             override fun searchDirect(text: String) = Unit
             override fun search(text: String, type: Int) = Unit
-            override fun dragText(source: View, text: String) = false
+            override fun dragText(source: View, text: String): Boolean {
+                dragged += text
+                return false
+            }
             override fun openExternal(intent: Intent) = error("Selecting words must not launch an app")
         }
         val session = BigBangPanelSession(RuntimeEnvironment.getApplication(), host)
@@ -49,6 +53,11 @@ class BigBangPanelSessionTest {
             flushSelection()
             assertEquals(Intent.ACTION_DIAL, session.directAction?.intent?.action)
             assertEquals(number, session.directAction?.intent?.data?.schemeSpecificPart)
+            assertEquals(false, session.dragSelection(number))
+            assertEquals(listOf(number), dragged)
+            assertEquals(number, page.selectedTextOrOriginal())
+            assertEquals(false, session.dragSelection(url))
+            assertEquals(1, dragged.size)
             page.handleClick()
             flushSelection()
             assertEquals(url, session.directAction?.intent?.dataString)

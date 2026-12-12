@@ -40,6 +40,26 @@ internal fun ActivationStatusCard(
     }
 }
 
+internal fun diagnosticImpact(snapshot: ActivationSnapshot?, status: ActivationPresentation): String? {
+    if (snapshot == null || status.overallState == ActivationState.CHECKING) return null
+    return when {
+        status.pendingPortalSummary != null -> status.pendingPortalSummary
+        status.missingPermissions.isNotEmpty() -> "中转站和悬浮工具需要悬浮窗权限，请在下方授权。"
+        status.missingSoftware.isNotEmpty() -> status.missingSoftware.first().let { (name, impact) ->
+            "缺少$name。$impact"
+        }
+        snapshot.portalRootDaemonUnreachable -> "按压取词无法连接 Root 守护进程。${status.homeSummary}"
+        status.portalNeedsReload -> when {
+            snapshot.injection == ActivationEvidence.UNAVAILABLE -> "传送门取词与拖拽受影响，当前版本的模块注入不可用。"
+            snapshot.portalService == ActivationEvidence.UNAVAILABLE -> "传送门服务不可用，取词与拖拽受影响。"
+            snapshot.rootInput == ActivationEvidence.UNAVAILABLE -> "按压取词受影响，触摸输入不可用。"
+            else -> "按压取词受影响，取词服务不可用。"
+        }
+        status.hasUnknown -> status.homeSummary ?: "部分依赖待确认，请重新检查。"
+        else -> status.homeSummary
+    }
+}
+
 @Composable
 internal fun ActivationDiagnosticsPage(
     context: Context,
@@ -67,6 +87,7 @@ internal fun ActivationDiagnosticsPage(
             AppCard(Modifier.nextCard()) {
                 BasicComponent(
                     title = presentation.diagnosticsTitle,
+                    summary = diagnosticImpact(snapshot, presentation),
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 )
                 SettingsNavigationPreference(
@@ -77,12 +98,9 @@ internal fun ActivationDiagnosticsPage(
                 )
             }
         }
-        item("diagnostics-root") {
-            SimpleDiagnosticSection("Root 状态", presentation.rootRows)
-        }
         item("diagnostics-permissions") {
             if (missingPermissions.isNotEmpty()) {
-                SimpleDiagnosticSection("缺少权限", missingPermissions.map { it to "允许 MMGG 显示悬浮窗" }) {
+                SimpleDiagnosticSection("悬浮工具", missingPermissions.map { "去授权：$it" to "允许 MMGG 显示悬浮窗" }) {
                     openOverlayPermissionSettings(context)
                 }
             }
@@ -104,6 +122,9 @@ internal fun ActivationDiagnosticsPage(
                 SimpleDiagnosticSection("传送门待检查", listOf(RuntimeAction.ReloadApps.title to
                     "确认 LSPosed 作用域和 Root 授权后，可尝试重载")) { runtimeAction = RuntimeAction.ReloadApps }
             }
+        }
+        item("diagnostics-root") {
+            SimpleDiagnosticSection("Root 状态", presentation.rootRows)
         }
         item("diagnostics-actions") {
             SmallTitle("处理入口")

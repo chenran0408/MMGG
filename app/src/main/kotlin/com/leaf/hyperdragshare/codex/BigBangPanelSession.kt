@@ -83,8 +83,10 @@ internal class BigBangPanelSession(private val context: Context, private val act
     private var undoEditState by mutableStateOf<Bundle?>(null)
     private var beforeText: String? = null
     private var afterText: String? = null
-    private var directActionText by mutableStateOf("")
-    val directAction by derivedStateOf { directTextDestination(directActionText, wholeTextOnly = true) }
+    private var actionText by mutableStateOf("")
+    private var selectionChanging by mutableStateOf(false)
+    private var inlineEdit by mutableStateOf<BigBangMoreAction?>(null)
+    val directAction by derivedStateOf { directTextDestination(actionText, wholeTextOnly = true) }
     private var directText by mutableStateOf<String?>(null)
 
     private fun updateSelectionSummary() {
@@ -103,12 +105,22 @@ internal class BigBangPanelSession(private val context: Context, private val act
         )
         hasTextSelection = selected
         selectedCharacterCount = page.selectedCharacterCount()
-        val actionText = if (selected) page.selectedTextOrOriginal().orEmpty() else original.orEmpty()
-        if (!gestureActive) directActionText = actionText
+        if (gestureActive) return
+        selectionChanging = false
+        actionText = if (selected) page.selectedTextOrOriginal().orEmpty() else original.orEmpty()
         selectedDragText = if (selected) actionText else ""
+        inlineEdit = if (!selected) null else {
+            val ids = page.mBoomActionHandler.mSelectedId
+            when {
+                ids.size == 1 && page.mLayout.canSplitSelectedWords(ids) -> BigBangMoreAction.Split
+                page.mLayout.canMergeAsOne(ids) -> BigBangMoreAction.Merge
+                else -> null
+            }
+        }
     }
 
     private fun scheduleSelectionSummary() {
+        if (boomChipPage?.isSelectionGestureActive() == true) selectionChanging = true
         if (closed || selectionSummaryFrameScheduled) return
         selectionSummaryFrameScheduled = true
         selectionSummaryToken = callbackOwner.token()
@@ -168,21 +180,22 @@ internal class BigBangPanelSession(private val context: Context, private val act
                     onEditText = { text ->
                         if (text != boomChipPage?.originalText) {
                             directText = null
-                            undoEditState = Bundle().also {
-                                saveState(it)
-                                it.remove(UNDO_EDIT)
-                            }
+                            val previous = editSnapshot()
                             boomChipPage?.prepareForReinit()
-                            segmentLocally(text)
+                            segmentLocally(text, previous)
                         }
                     },
                     canUndoEdit = undoEditState != null,
                     onSelectAll = { selectAll() },
-                    onCopy = { copyText(selectedTextOrOriginal()) },
-                    onSearch = { openSearch(selectedTextOrOriginal(), BoomActionHandler.SEARCH_WEB) },
-                    onStash = { stashText(selectedTextOrOriginal()) },
+                    onCopy = { if (!selectionChanging) copyText(actionText) },
+                    onSearch = { if (!selectionChanging) openSearch(actionText, BoomActionHandler.SEARCH_WEB) },
+                    onStash = { if (!selectionChanging) stashText(actionText) },
                     directAction = directAction,
-                    onOpenDirect = { destination -> actions.openExternal(destination.intent) },
+                    onOpenDirect = { destination ->
+                        if (!selectionChanging && destination === directAction) actions.openExternal(destination.intent)
+                    },
+                    inlineEdit = inlineEdit,
+                    selectionChanging = selectionChanging,
                     copying = copying,
                     stashing = stashing,
                     canSplit = hasTextSelection && boomChipPage?.let {
@@ -194,11 +207,7 @@ internal class BigBangPanelSession(private val context: Context, private val act
                     hasTextSelection = hasTextSelection,
                     dragPreviewEnabled = dragPreviewEnabled,
                     selectedDragText = selectedDragText,
-                    onDragSelectedText = { text ->
-                        if (!closed && text.isNotBlank() && hasTextSelection) {
-                            actions.dragText(legacyContentView, text)
-                        }
-                    },
+                    onDragSelectedText = ::dragSelection,
                     selectionToolbarVisible = selectionToolbarVisible,
                     allTextSelected = boomChipPage?.mBoomActionHandler?.isAllSelected() == true,
                     isSegmenting = isSegmenting,
@@ -229,6 +238,10 @@ internal class BigBangPanelSession(private val context: Context, private val act
         dragPreviewEnabled = dragPreview
         directText = null
         requests.invalidate()
+        actionText = ""
+        selectionChanging = false
+        main.removeCallbacks(clearCopyFeedback)
+        copyFeedback = null
         undoEditState = savedState?.getBundle(UNDO_EDIT)
         beforeText = (if (savedState != null) savedState.getString("before_text") else before)?.takeIf { it.isNotBlank() }
         afterText = (if (savedState != null) savedState.getString("after_text") else after)?.takeIf { it.isNotBlank() }
@@ -307,7 +320,7 @@ internal class BigBangPanelSession(private val context: Context, private val act
         animatedDismissRequester = null
     }
 
-    private fun segmentLocally(text: String) {
+    private fun segmentLocally(text: String, previous: Bundle? = null) {
         isSegmenting = true
         val request = requests.begin()
         Thread({
@@ -316,7 +329,9 @@ internal class BigBangPanelSession(private val context: Context, private val act
                 val result = TextSegmenter.get(context).segment(text)
                 DragShareLog.i(TAG, "text segmentation elapsed_ms=${SystemClock.elapsedRealtime() - started}")
                 main.post {
-                    if (!closed && requests.accepts(request)) handleSegmentResult(text, result)
+                    if (closed || !requests.accepts(request)) return@post
+                    val applied = handleSegmentResult(text, result)
+                    if (applied && previous != null) recordEdit(previous, "已编辑")
                 }
             } catch (error: IllegalStateException) {
                 segmentationFailed(request, error)
@@ -343,7 +358,20 @@ internal class BigBangPanelSession(private val context: Context, private val act
     }
 
     private fun selectAll() { boomChipPage?.selectAll() }
-    private fun selectedTextOrOriginal(): String = boomChipPage?.selectedTextOrOriginal().orEmpty()
+    internal fun dragSelection(text: String): Boolean = !closed && !selectionChanging &&
+        hasTextSelection && text.isNotBlank() && text == selectedDragText && actions.dragText(legacyContentView, text)
+
+    private fun editSnapshot() = Bundle().also {
+        saveState(it)
+        it.remove(UNDO_EDIT)
+    }
+
+    private fun recordEdit(previous: Bundle, message: String) {
+        undoEditState = previous
+        main.removeCallbacks(clearCopyFeedback)
+        copyFeedback = message
+        main.postDelayed(clearCopyFeedback, 1_500L)
+    }
     fun requestAnimatedDismissFromLegacy() {
         animatedDismissRequester?.invoke() ?: actions.dismiss()
     }
@@ -363,7 +391,7 @@ internal class BigBangPanelSession(private val context: Context, private val act
             if (!closed) {
                 copying = false
                 copyFeedback = if (error == null) "已复制" else "复制失败：${error.message}"
-                main.postDelayed(clearCopyFeedback, 1_500L)
+                if (error == null) main.postDelayed(clearCopyFeedback, 1_500L)
                 if (error == null) closeAfterCopyIfEnabled()
             }
         }
@@ -391,7 +419,6 @@ internal class BigBangPanelSession(private val context: Context, private val act
                     if (!closed) {
                         stashing = false
                         copyFeedback = "加入中转站失败：${error.message ?: "无法存入"}"
-                        main.postDelayed(clearCopyFeedback, 1_500L)
                     }
                 }
             } catch (error: RuntimeException) {
@@ -400,7 +427,6 @@ internal class BigBangPanelSession(private val context: Context, private val act
                     if (!closed) {
                         stashing = false
                         copyFeedback = "加入中转站失败：${error.message ?: "无法存入"}"
-                        main.postDelayed(clearCopyFeedback, 1_500L)
                     }
                 }
             }
@@ -410,23 +436,25 @@ internal class BigBangPanelSession(private val context: Context, private val act
     private fun handleSegmentResult(
         text: String,
         result: IntArray?,
-    ) {
+    ): Boolean {
         isRecognizing = false
         isSegmenting = false
         if (result == null || result.isEmpty()) {
             Toast.makeText(context, R.string.a_msg_no_words, Toast.LENGTH_SHORT).show()
             actions.dismiss()
-            return
+            return false
         }
         val started = SystemClock.elapsedRealtime()
         if (boomChipPage?.initWords(result, text, -1, launchTouchX, launchTouchY) != true) {
             Toast.makeText(context, R.string.a_msg_no_words, Toast.LENGTH_SHORT).show()
             actions.dismiss()
-            return
+            return false
         }
         val page = boomChipPage
         DragShareLog.i(TAG, "word layout elapsed_ms=${SystemClock.elapsedRealtime() - started}"
             + " words=${page?.mLayout?.wordCount ?: 0} rows=${page?.mLayout?.rowCount ?: 0}")
+        updateSelectionSummary()
+        return true
     }
 
     private fun updateLegacyTheme(
@@ -459,11 +487,12 @@ internal class BigBangPanelSession(private val context: Context, private val act
     }
 
     private fun handleMoreAction(action: BigBangMoreAction) {
+        if (selectionChanging) return
         when (action) {
-            BigBangMoreAction.Direct -> showDirectActions(selectedTextOrOriginal())
-            BigBangMoreAction.Dictionary -> openSearch(selectedTextOrOriginal(), BoomActionHandler.SEARCH_DICTIONARY)
+            BigBangMoreAction.Direct -> showDirectActions(actionText)
+            BigBangMoreAction.Dictionary -> openSearch(actionText, BoomActionHandler.SEARCH_DICTIONARY)
             BigBangMoreAction.Share -> {
-                val text = selectedTextOrOriginal()
+                val text = actionText
                 if (text.isNotBlank()) {
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -474,13 +503,10 @@ internal class BigBangPanelSession(private val context: Context, private val act
             }
             BigBangMoreAction.Split, BigBangMoreAction.Merge -> {
                 val page = boomChipPage ?: return
-                val previous = Bundle().also {
-                    saveState(it)
-                    it.remove(UNDO_EDIT)
-                }
+                val previous = editSnapshot()
                 val changed = if (action == BigBangMoreAction.Split) page.splitSelectedWordsToChars()
                     else page.mergeSelectedWords()
-                if (changed) undoEditState = previous
+                if (changed) recordEdit(previous, if (action == BigBangMoreAction.Split) "已拆分" else "已合并")
             }
             BigBangMoreAction.UndoEdit -> {
                 val state = undoEditState ?: return
@@ -507,7 +533,7 @@ internal class BigBangPanelSession(private val context: Context, private val act
                 panelAdjustmentEnabled = !panelAdjustmentEnabled
                 BigBangSettings.setPanelAdjustmentEnabled(context, panelAdjustmentEnabled)
             }
-            BigBangMoreAction.Translate -> openSearch(selectedTextOrOriginal(), BoomActionHandler.SEARCH_TRANSLATE)
+            BigBangMoreAction.Translate -> openSearch(actionText, BoomActionHandler.SEARCH_TRANSLATE)
         }
     }
 
@@ -547,16 +573,19 @@ private fun applyLegacySegmentationTheme(
     selectionColor: Int,
     actionColor: Int,
 ) {
-    val chipColors = ColorStateList(
-        arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
-        intArrayOf(selectionColor, surfaceColor),
-    )
+    val states = arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf())
+    val selectedText = if (AndroidColor.luminance(surfaceColor) <= 0.18f) AndroidColor.BLACK else AndroidColor.WHITE
+    val chipText = ColorStateList(states, intArrayOf(selectedText, textColor))
+    val chipColors = ColorStateList(states, intArrayOf(selectionColor, surfaceColor))
+    val stroke = ColorStateList(states, intArrayOf(selectedText, AndroidColor.TRANSPARENT))
     contentView.setBackgroundColor(backgroundColor)
     contentView.findViewById<ViewGroup>(R.id.boom_content)?.let { content ->
         fun tintText(view: View) {
             if (view is android.widget.TextView) {
-                view.setTextColor(textColor)
-                view.backgroundTintList = chipColors
+                view.setTextColor(chipText)
+                val background = view.background.mutate() as android.graphics.drawable.GradientDrawable
+                background.color = chipColors
+                background.setStroke(view.resources.displayMetrics.density.toInt().coerceAtLeast(1), stroke)
             } else if (view is android.widget.ImageView) {
                 view.imageTintList = ColorStateList.valueOf(actionColor)
             } else if (view is ViewGroup) {

@@ -230,6 +230,7 @@ fun DragShareSettingsApp(context: Context, theme: HyperThemeState, openGestures:
                         context = context,
                         onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
                         onOpenLicenses = { backStack.add(SettingsRoute.Licenses) },
+                        onOpenDiagnostics = { backStack.add(SettingsRoute.Diagnostics) },
                     )
                 }
                 entry(SettingsRoute.Licenses) {

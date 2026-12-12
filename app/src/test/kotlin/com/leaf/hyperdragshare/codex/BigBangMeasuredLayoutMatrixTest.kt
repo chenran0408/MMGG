@@ -1,5 +1,12 @@
 package com.leaf.hyperdragshare.codex
 
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import android.content.Intent
 import android.app.Application
 import android.content.res.Configuration
 import android.util.DisplayMetrics
@@ -345,5 +352,66 @@ class BigBangMeasuredLayoutMatrixTest {
         assertTrue("selected row should have an actual measured height", row.height > 0)
         assertTrue("chip content should remain scrollable", fixture.page.mScroller.canScrollVertically(1)
             || fixture.page.mScroller.canScrollVertically(-1))
+    }
+
+    @Test fun measuredBarsAndVisibleHandleDetermineNaturalHeight() {
+        assertEquals(224, naturalPanelHeight(100, 52, 64, 8, 500))
+        assertEquals(320, naturalPanelHeight(100, 100, 112, 8, 500))
+        assertEquals(240, naturalPanelHeight(500, 100, 112, 8, 240))
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land", fontScale = 2f)
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    fun landscapeComposeHostKeepsActionsInsideAndChipSelectionDoesNotReflow() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        val host = ComposeView(activity)
+        val session = BigBangPanelSession(activity, object : BigBangPanelSession.Actions {
+            override fun dismiss() = Unit
+            override fun collapse() = Unit
+            override fun searchDirect(text: String) = Unit
+            override fun search(text: String, type: Int) = Unit
+            override fun dragText(source: View, text: String) = false
+            override fun openExternal(intent: Intent) = Unit
+        })
+        try {
+            val text = List(60) { "词语$it" }.joinToString(" ")
+            session.open(text, -1, -1, android.os.Bundle().apply {
+                putString("saved_text", text)
+                putIntArray("saved_segment", wordSegments(text))
+            }, dragPreview = true)
+            activity.setContentView(host)
+            host.setContent { session.Content() }
+            ShadowLooper.shadowMainLooper().idleFor(Duration.ofSeconds(1))
+            val root = (host.getChildAt(0) as RootForTest).semanticsOwner.rootSemanticsNode
+            fun nodes(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::nodes)
+            val descriptions = nodes(root).associateBy {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
+            }
+            val minimum = 48 * activity.resources.displayMetrics.density - 1
+            val bounds = listOf("复制全文", "搜索全文", "更多操作").map { label ->
+                val rect = descriptions.getValue(label).boundsInRoot
+                assertTrue("$label $rect", rect.width >= minimum && rect.height >= minimum)
+                assertTrue("$label $rect", rect.left >= 0 && rect.top >= 0 && rect.right <= host.width && rect.bottom <= host.height)
+                rect
+            }
+            assertTrue(bounds.zipWithNext().all { (left, right) -> left.right <= right.left })
+            val words = host.findViewById<SwipeSelectView>(R.id.boom_content)
+            val chip = allChipViews(words).first()
+            val initial = chip.currentTextColor
+            val size = chip.width to chip.height
+            chip.isSelected = true
+            assertFalse("normal=$initial selected=${chip.currentTextColor} stateful=${chip.textColors.isStateful}",
+                initial == chip.currentTextColor)
+            assertEquals(size, chip.width to chip.height)
+            val scroller = host.findViewById<View>(R.id.boom_scroller)
+            scroller.scrollTo(0, words.height)
+            assertTrue(scroller.scrollY + scroller.height >= words.height)
+        } finally {
+            host.disposeComposition()
+            session.close()
+            controller.pause().stop().destroy()
+        }
     }
 }

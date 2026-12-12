@@ -156,4 +156,10 @@ class ProblemDiagnosticsPageTest {
         assertTrue(failed.contains("portal_root_daemon=unreachable"))
         assertFalse(failed.contains(failure))
     }
+
+    @Test fun exportSummaryExplainsBodyScopeAndCredentialFiltering() {
+        assertTrue(diagnosticModeSummary(false).contains("隐去正文"))
+        assertTrue(diagnosticModeSummary(true).contains("包含正文"))
+        assertTrue(diagnosticModeSummary(true).contains("令牌"))
+    }
 }

@@ -1,5 +1,11 @@
 package com.leaf.hyperdragshare.codex
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.icon.symbol.More
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -87,6 +93,15 @@ import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.SelectAll
 import java.io.IOException
 import kotlin.math.abs
+
+internal fun stashShelfSize(width: Int, height: Int, density: Float, fontScale: Float): IntSize {
+    val controls = 3 * 48 + 5 * 8
+    val card = maxOf(96f, 54f * fontScale + 16) + 16
+    return IntSize(
+        minOf(width, ((208 + 32 * (fontScale - 1).coerceAtLeast(0f)) * density).roundToInt()),
+        minOf(height, (maxOf(320f, controls + card) * density).roundToInt()),
+    )
+}
 
 /** Module-process side shelf; storage and image grants stay under the module UID. */
 object StashOverlayPanel {
@@ -192,6 +207,7 @@ object StashOverlayPanel {
         private var dragContentHeightDp = 0f
         private var selectionMode by mutableStateOf(false)
         private var selectedIds by mutableStateOf<Set<String>>(emptySet())
+        private var groupingMenu by mutableStateOf(false)
         private var confirmDelete by mutableStateOf(false)
         private var updating by mutableStateOf(false)
         private var preview by mutableStateOf<StashStore.Entry?>(null)
@@ -224,7 +240,7 @@ object StashOverlayPanel {
             if (embedded == null) overlay.window.decorView.setOnApplyWindowInsetsListener { _, insets ->
                 // Decor insets are relative to this small window. Placement uses display coordinates.
                 val displayInsets = context.getSystemService(WindowManager::class.java)
-                    .maximumWindowMetrics.windowInsets
+                    .currentWindowMetrics.windowInsets
                 val imeType = WindowInsets.Type.ime()
                 val nextImeBottom = if (displayInsets.isVisible(imeType)) {
                     displayInsets.getInsets(imeType).bottom
@@ -349,6 +365,7 @@ object StashOverlayPanel {
 
         private fun back() {
             when {
+                groupingMenu -> groupingMenu = false
                 confirmDelete -> confirmDelete = false
                 preview != null -> preview = null
                 openedBatchId != null -> { openedBatchId = null; listState.requestScrollToItem(0) }
@@ -361,21 +378,19 @@ object StashOverlayPanel {
         private fun resize(allowDuringDrag: Boolean = false) {
             if (embedded != null) return
             if (overlay.isDragHandoffActive && !allowDuringDrag) return
-            val windowMetrics = context.getSystemService(WindowManager::class.java).maximumWindowMetrics
+            val windowMetrics = context.getSystemService(WindowManager::class.java).currentWindowMetrics
             val metrics = windowMetrics.bounds
-            val insets = windowMetrics.windowInsets.getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            val navigationGestures = windowMetrics.windowInsets.getInsetsIgnoringVisibility(
-                WindowInsets.Type.mandatorySystemGestures())
-            val bottomInset = maxOf(insets.bottom, navigationGestures.bottom, imeBottomInset)
+            val insets = windowMetrics.windowInsets.getInsets(WindowInsets.Type.systemBars() or
+                WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures())
+            val bottomInset = maxOf(insets.bottom, imeBottomInset)
             val density = context.resources.displayMetrics.density
+            val size = stashShelfSize(metrics.width() - insets.left - insets.right,
+                (metrics.height() - insets.top - bottomInset).coerceAtLeast(1), density,
+                context.resources.configuration.fontScale)
             val showPanel = !dragAside
             overlay.window.attributes = overlay.window.attributes.apply {
-                // Both dimensions are at most 40% of the display: area <= 16%, below 1/6.
-                width = if (showPanel) minOf((200 * density).toInt(), (metrics.width() * .4f).toInt())
-                    else (24 * density).toInt()
-                height = if (showPanel) minOf((320 * density).toInt(), (metrics.height() * .4f).toInt())
-                    else (dragContentHeightDp * density).toInt()
+                width = if (showPanel) size.width else (24 * density).toInt()
+                height = if (showPanel) size.height else (dragContentHeightDp * density).toInt()
                 gravity = Gravity.LEFT or Gravity.TOP
                 val rightEdge = (metrics.width() - insets.right - width).coerceAtLeast(insets.left)
                 x = (dragLeft?.toInt() ?: if (onLeft) insets.left else rightEdge)
@@ -388,7 +403,7 @@ object StashOverlayPanel {
         }
 
         private fun finishMove() {
-            val width = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.width()
+            val width = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width()
             onLeft = overlay.window.attributes.x + overlay.window.attributes.width / 2 < width / 2
             dragLeft = null
             position.edit().putBoolean("left", onLeft).putFloat("center_y", centerY).apply()
@@ -410,7 +425,7 @@ object StashOverlayPanel {
                     val dy = event.rawY - dragStartRawY
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) moving = true
                     if (moving) {
-                        val height = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.height()
+                        val height = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.height()
                         dragLeft = dragStartLeft + dx
                         centerY = ((dragStartCenterY + dy) / height).coerceIn(0f, 1f)
                         resize()
@@ -535,6 +550,7 @@ object StashOverlayPanel {
 
         private fun cancelSelection() {
             selectedIds = emptySet()
+            groupingMenu = false
             selectionMode = false
         }
 
@@ -571,7 +587,7 @@ object StashOverlayPanel {
                 else preview = entry
             }
             Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp).then(
+                modifier = Modifier.fillMaxWidth().then(
                     if (selected) Modifier.border(
                         1.dp, MiuixTheme.colorScheme.primary.copy(alpha = .72f), RoundedCornerShape(16.dp))
                     else Modifier
@@ -586,12 +602,13 @@ object StashOverlayPanel {
                             StashDraggableContent(if (selectionMode) dragSelection else listOf(entry),
                                 Modifier.fillMaxWidth(), enabled = !updating, draggable = !selectionMode || selected,
                                 startDrag = ::startContentDrag, onClick = open) {
-                                StashImage(entry, 480, Modifier.fillMaxWidth().height(96.dp), ContentScale.Fit)
+                                StashImage(entry, 480, Modifier.fillMaxWidth().height(96.dp)
+                                    .padding(end = if (selectionMode) 52.dp else 0.dp), ContentScale.Fit)
                             }
                             if (selectionMode) {
                                 Checkbox(
                                     state = if (selected) ToggleableState.On else ToggleableState.Off,
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp)
+                                    modifier = Modifier.align(Alignment.TopEnd).size(48.dp)
                                         .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
                                         .semantics {
                                             contentDescription = if (selected) "取消选择这条内容" else "选择这条内容"
@@ -614,7 +631,7 @@ object StashOverlayPanel {
                             if (selectionMode) {
                                 Checkbox(
                                     state = if (selected) ToggleableState.On else ToggleableState.Off,
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp)
+                                    modifier = Modifier.align(Alignment.TopEnd).size(48.dp)
                                         .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
                                         .semantics {
                                             contentDescription = if (selected) "取消选择这条内容" else "选择这条内容"
@@ -636,7 +653,7 @@ object StashOverlayPanel {
             }
             val ids = batch.map { it.id }.toSet()
             val selectedCount = ids.count { it in selectedIds }
-            StashBatchCard(batch, Modifier.padding(horizontal = 4.dp), imageHeight = 56.dp,
+            StashBatchCard(batch, imageHeight = 56.dp,
                 enabled = !updating, selectionMode = selectionMode, selectedCount = selectedCount,
                 dragEntries = if (selectionMode) dragSelection else batch,
                 startDrag = ::startContentDrag, onClick = {
@@ -660,7 +677,12 @@ object StashOverlayPanel {
             MiuixTheme(controller = remember(dark) {
                 ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
             }) {
-                Box(Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val width = if (draggingContent) dragContentWidthDp.dp else maxWidth
+                    val height = if (draggingContent) dragContentHeightDp.dp else maxHeight
+                    val gap = if (width >= 208.dp) 8.dp else 4.dp
+                    val compact = height < 296.dp || width < 208.dp
+                    LaunchedEffect(compact, selectedIds) { groupingMenu = false }
                     Column(
                         // Keep the drag source composed at its original size while the window shrinks.
                         modifier = (if (draggingContent)
@@ -671,8 +693,8 @@ object StashOverlayPanel {
                             .background(MiuixTheme.colorScheme.surface)
                             .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(
                                 alpha = if (dark) .28f else .16f), RoundedCornerShape(24.dp))
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                            .padding(gap),
+                        verticalArrangement = Arrangement.spacedBy(gap),
                     ) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -680,20 +702,20 @@ object StashOverlayPanel {
                             colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
                         ) {
                             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (preview != null || openedBatchId != null || confirmDelete) {
+                                if (preview != null || openedBatchId != null || confirmDelete || groupingMenu) {
                                     OverlayIconAction(MiuixIcons.Symbol.Back.toImageVector(), MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                        onClick = ::back, contentDescription = "返回内容列表")
+                                        onClick = ::back, contentDescription = "返回内容列表", touchSize = 48.dp)
                                 } else {
                                     OverlayIconAction(if (selectionMode) MiuixIcons.Symbol.Close1.toImageVector() else MiuixIcons.Symbol.SelectAll.toImageVector(),
                                         if (selectionMode) MiuixTheme.colorScheme.primary
                                         else MiuixTheme.colorScheme.onSurfaceVariantActions,
                                         enabled = !updating && (selectionMode || visibleEntries.isNotEmpty()),
                                         onClick = { if (selectionMode) cancelSelection() else selectionMode = true },
-                                        contentDescription = if (selectionMode) "退出多选" else "多选拖出")
+                                        contentDescription = if (selectionMode) "退出多选" else "多选拖出", touchSize = 48.dp)
                                 }
                                 Box(Modifier.weight(1f)) { MoveHandle() }
                                 OverlayIconAction(StashCollapseIcon, MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                    onClick = ::collapse, contentDescription = "收起中转站")
+                                    onClick = ::collapse, contentDescription = "收起中转站", touchSize = 48.dp)
                             }
                         }
                         message?.let { error ->
@@ -714,14 +736,15 @@ object StashOverlayPanel {
                                 insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp),
                                 colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
                             ) {
-                                Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center) {
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+                                verticalArrangement = Arrangement.Center) {
                                     Text("删除已选 ${selectedIds.size} 项？", fontSize = 14.sp,
                                         color = MiuixTheme.colorScheme.onSurface)
                                     Text("删除后无法恢复", fontSize = 12.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                     Row(Modifier.fillMaxWidth()) {
-                                        TextButton("取消", { confirmDelete = false }, modifier = Modifier.weight(1f).height(44.dp))
-                                        TextButton("删除", ::deleteSelected, modifier = Modifier.weight(1f).height(44.dp))
+                                        TextButton("取消", { confirmDelete = false }, modifier = Modifier.weight(1f).heightIn(min = 48.dp))
+                                        TextButton("删除", ::deleteSelected, modifier = Modifier.weight(1f).heightIn(min = 48.dp))
                                     }
                                 }
                             }
@@ -738,7 +761,7 @@ object StashOverlayPanel {
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                         OverlayIconAction(MiuixIcons.Symbol.Scan.toImageVector(), MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                            onClick = { recognizePreview(image) }, contentDescription = "识别图片文字")
+                                            onClick = { recognizePreview(image) }, contentDescription = "识别图片文字", touchSize = 48.dp)
                                     }
                                 }
                             }
@@ -747,17 +770,17 @@ object StashOverlayPanel {
                                 insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp),
                                 colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
                             ) {
-                                Column(Modifier.fillMaxSize().padding(12.dp),
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
                                     verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (loading) CircularProgressIndicator()
                                     Text(if (loading) "正在读取中转站" else "中转站还是空的",
                                         fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface)
-                                    if (!loading) Text("拖拽或分享内容存入这里", fontSize = 11.sp,
+                                if (!loading) Text("从分享菜单选择中转站", fontSize = 11.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                 }
                             }
                             else -> LazyColumn(Modifier.weight(1f), state = listState,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            verticalArrangement = Arrangement.spacedBy(gap)) {
                                 items(visibleBatches, key = {
                                     if (openedBatchId == null) it.first().batchId else it.first().id
                                 }) { ShelfBatch(it, selected) }
@@ -771,12 +794,17 @@ object StashOverlayPanel {
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                             }
                         } else if (selectionMode && !confirmDelete && preview == null) {
-                            StashGroupingActions(selected, true,
-                                canUngroup = canUngroupSelection(),
-                                onGroup = { regroup(selected, false) }, onUngroup = { regroup(selected, true) })
-                        }
-                        if (selectionMode && !confirmDelete && preview == null) {
-                            Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            val hasGrouping = canGroupStashEntries(selected) || canUngroupSelection()
+                            if (!compact || groupingMenu) {
+                                StashGroupingActions(selected, true, canUngroup = canUngroupSelection(),
+                                    onGroup = { groupingMenu = false; regroup(selected, false) },
+                                    onUngroup = { groupingMenu = false; regroup(selected, true) })
+                            }
+                            if (!groupingMenu || !hasGrouping) Row(Modifier.fillMaxWidth().height(48.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly) {
+                                if (compact && hasGrouping) OverlayIconAction(MiuixIcons.Symbol.More.toImageVector(),
+                                    MiuixTheme.colorScheme.onSurfaceVariantActions, onClick = { groupingMenu = true },
+                                    contentDescription = "分组操作", touchSize = 48.dp)
                                 val allSelected = visibleEntries.isNotEmpty() && visibleEntries.all { it.id in selectedIds }
                                 OverlayIconAction(MiuixIcons.Symbol.SelectAll.toImageVector(),
                                     if (allSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -784,10 +812,10 @@ object StashOverlayPanel {
                                     onClick = {
                                         val visibleIds = visibleEntries.map { it.id }.toSet()
                                         selectedIds = if (allSelected) selectedIds - visibleIds else selectedIds + visibleIds
-                                    }, contentDescription = if (allSelected) "取消当前列表全选" else "全选当前列表")
+                                    }, contentDescription = if (allSelected) "取消当前列表全选" else "全选当前列表", touchSize = 48.dp)
                                 OverlayIconAction(MiuixIcons.Symbol.Delete.toImageVector(), MiuixTheme.colorScheme.onSurfaceVariantActions,
                                     enabled = !updating && selectedIds.isNotEmpty(),
-                                    onClick = { confirmDelete = true }, contentDescription = "移除所选内容")
+                                    onClick = { confirmDelete = true }, contentDescription = "移除所选内容", touchSize = 48.dp)
                             }
                         }
                     }

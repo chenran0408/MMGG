@@ -1,5 +1,14 @@
 package com.leaf.hyperdragshare.codex
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.compositeOver
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -100,8 +109,36 @@ internal fun selectionToolbarVisibleAfterGesture(
     gestureActive: Boolean,
 ): Boolean = if (gestureActive) currentVisible else hasSelection
 
-internal fun showDirectSplitAction(canSplit: Boolean, availableWidthDp: Float): Boolean =
-    canSplit && availableWidthDp >= 420f
+private fun contrastRatio(first: Color, second: Color): Float {
+    val a = first.luminance() + 0.05f
+    val b = second.luminance() + 0.05f
+    return maxOf(a, b) / minOf(a, b)
+}
+
+internal fun chipSelectionColor(primary: Color, surface: Color): Color {
+    val lightSurface = surface.luminance() > 0.18f
+    val edge = if (lightSurface) Color.Black else Color.White
+    val foreground = if (lightSurface) Color.White else Color.Black
+    val opaque = primary.copy(alpha = 1f)
+    // Keep the accent as close to its theme color as both contrast targets allow.
+    for (step in 0..10) {
+        val fill = edge.copy(alpha = step / 10f).compositeOver(opaque)
+        if (contrastRatio(fill, foreground) >= 4.5f && contrastRatio(fill, surface) >= 3f) return fill
+    }
+    return edge
+}
+
+internal fun toolbarSlotCount(width: Int, minimum: Int, target: Int): Int {
+    val slot = maxOf(minimum, target)
+    return when {
+        width / 5 >= slot -> 5
+        width / 4 >= slot -> 4
+        else -> 3
+    }
+}
+
+internal fun naturalPanelHeight(body: Int, header: Int, footer: Int, spacing: Int, limit: Int) =
+    minOf(body + header + footer + spacing, limit)
 
 // Each side of the inline header needs two 48 dp buttons plus their gap.
 internal fun bigBangHeaderNeedsStack(panelWidth: Dp, horizontalInsets: Dp, fontScale: Float): Boolean {
@@ -151,12 +188,14 @@ internal fun BigBangOverlayContent(
     stashing: Boolean,
     canSplit: Boolean,
     canMerge: Boolean,
+    inlineEdit: BigBangMoreAction?,
+    selectionChanging: Boolean,
     totalCharacterCount: Int,
     selectedCharacterCount: Int,
     hasTextSelection: Boolean,
     dragPreviewEnabled: Boolean,
     selectedDragText: String,
-    onDragSelectedText: (String) -> Unit,
+    onDragSelectedText: (String) -> Boolean,
     selectionToolbarVisible: Boolean,
     allTextSelected: Boolean,
     isSegmenting: Boolean,
@@ -186,24 +225,28 @@ internal fun BigBangOverlayContent(
         words.addOnLayoutChangeListener(listener)
         onDispose { words.removeOnLayoutChangeListener(listener) }
     }
-    val actionReady = !isSegmenting && totalCharacterCount > 0
+    val actionReady = !isSegmenting && !selectionChanging && totalCharacterCount > 0
     val showDragHandle = dragPreviewEnabled || selectionToolbarVisible
-    // Reserve the header, a 44 dp selection handle, and one action row to keep both bars anchored.
-    val naturalPanelHeight = (bodyHeightPx / density).dp + 170.dp +
-        (if (isRecognizing) 88.dp else 0.dp)
+    var headerPx by remember { mutableIntStateOf(0) }
+    var footerPx by remember { mutableIntStateOf(0) }
+    val feedback = if (isSegmenting) "正在分词…" else copyFeedback
+    val measurer = rememberTextMeasurer()
     var dragOffsetXdp by remember(panelOffsetXdp) { mutableFloatStateOf(panelOffsetXdp) }
     var dragOffsetYdp by remember(panelOffsetYdp) { mutableFloatStateOf(panelOffsetYdp) }
     val panelBackground = MiuixTheme.colorScheme.background
-    val panelBorder = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = 0.22f)
+    val panelBorder = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = 0.22f * panelOpacity)
     val topBarColor = MiuixTheme.colorScheme.surfaceContainer
     val bottomBarColor = MiuixTheme.colorScheme.surfaceContainer
     val legacyBackgroundColor = MiuixTheme.colorScheme.background.copy(alpha = panelOpacity).toArgb()
     val legacyTextColor = MiuixTheme.colorScheme.onSurface.toArgb()
     val legacySummaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.toArgb()
-    val legacySurfaceColor = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = panelOpacity).toArgb()
-    val legacySelectionColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.16f).toArgb()
-    val selectionRegionTint = androidx.compose.runtime.remember(legacySelectionColor) {
-        android.content.res.ColorStateList.valueOf(legacySelectionColor)
+    val legacySurfaceColor = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 1f).toArgb()
+    val primary = MiuixTheme.colorScheme.primary
+    val legacySelectionColor = remember(primary, legacySurfaceColor) {
+        chipSelectionColor(primary, Color(legacySurfaceColor)).toArgb()
+    }
+    val selectionRegionTint = remember(primary) {
+        android.content.res.ColorStateList.valueOf(primary.copy(alpha = 0.16f).toArgb())
     }
     val legacyActionColor = MiuixTheme.colorScheme.onSurfaceVariantActions.toArgb()
     val scrimColor = Color.Black.copy(alpha = if (dark) 0.62f else 0.48f)
@@ -296,42 +339,57 @@ internal fun BigBangOverlayContent(
         navigationBarColor = if (maximumMetrics.fullScreen) bottomBarColor else Color.Transparent,
         darkIcons = !dark,
     )
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-      val availableWidth = maxWidth
-      val availableHeight = maxHeight
-      val sideMargin = if (maximumMetrics.fullScreen) 0.dp else 12.dp
-      val panelWidth = minOf(maximumMetrics.width, (availableWidth - sideMargin * 2).coerceAtLeast(0.dp))
-      val stackedTitle = bigBangHeaderNeedsStack(panelWidth,
-          maximumMetrics.leftSystemInset + maximumMetrics.rightSystemInset, configuration.fontScale)
-      val compactHeight = availableHeight < 360.dp
-      val extraHeaderRoom = if (stackedTitle && !maximumMetrics.fullScreen) 48.dp else 0.dp
-      val preferredHeight = if (maximumMetrics.fullScreen) maximumMetrics.height
-          else naturalPanelHeight + extraHeaderRoom
-      val placedMetrics = maximumMetrics.copy(
-          width = panelWidth,
-          height = minOf(preferredHeight, maximumMetrics.height + extraHeaderRoom,
-              maximumMetrics.safeHeight, availableHeight),
-          offsetY = 0.dp,
-      )
-      DisposableEffect(scroller, compactHeight, density) {
-          val top = scroller.paddingTop
-          val bottom = scroller.paddingBottom
-          if (compactHeight) scroller.setPadding(scroller.paddingLeft,
-              (8 * density).toInt(), scroller.paddingRight, (8 * density).toInt())
-          onDispose {
-              if (compactHeight) scroller.setPadding(scroller.paddingLeft, top,
-                  scroller.paddingRight, bottom)
-          }
-      }
-      val maxOffsetX = ((availableWidth - placedMetrics.width) / 2 - sideMargin).coerceAtLeast(0.dp)
-      val maxOffsetY = ((availableHeight - placedMetrics.height) / 2).coerceAtLeast(0.dp)
-      val placedOffsetX = dragOffsetXdp.dp.coerceIn(-maxOffsetX, maxOffsetX)
-      val placedOffsetY = dragOffsetYdp.dp.coerceIn(-maxOffsetY, maxOffsetY)
-      OverlayScene(
+    val safeInsets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures)
+    val floatingInsets = if (maximumMetrics.fullScreen) Modifier else Modifier.windowInsetsPadding(safeInsets)
+    OverlayScene(
         scrimColor = scrimColor,
         scrimOpacity = { scrimProgress },
         onDismiss = requestDismiss,
-      ) {
+    ) {
+      BoxWithConstraints(Modifier.fillMaxSize().then(floatingInsets)) {
+        val availableWidth = maxWidth
+        val availableHeight = maxHeight
+        val sideMargin = if (maximumMetrics.fullScreen) 0.dp else 12.dp
+        val panelWidth = (availableWidth - sideMargin * 2).coerceAtLeast(0.dp)
+        val usableWidth = panelWidth - maximumMetrics.leftSystemInset - maximumMetrics.rightSystemInset
+        val usableHeight = availableHeight - maximumMetrics.topSystemInset - maximumMetrics.bottomSystemInset
+        val compactHeight = usableHeight < 300.dp
+        val counterStyle = TextStyle(fontSize = 11.sp, fontFeatureSettings = "tnum")
+        val countWidth = measurer.measure("已选 $totalCharacterCount / $totalCharacterCount", counterStyle).size.width
+        val stackedTitle = bigBangHeaderNeedsStack(usableWidth, 0.dp, configuration.fontScale) ||
+            with(LocalDensity.current) { countWidth > ((usableWidth - 28.dp) / 3).roundToPx() }
+        val panelHeight = with(LocalDensity.current) {
+            val limit = minOf(availableHeight, maximumMetrics.height).roundToPx()
+            if (maximumMetrics.fullScreen) availableHeight
+            else if (headerPx == 0 || footerPx == 0 || bodyHeightPx == 0) limit.toDp()
+            else naturalPanelHeight(bodyHeightPx, headerPx, footerPx, 8.dp.roundToPx(), limit).toDp()
+        }
+        val placedMetrics = maximumMetrics.copy(width = panelWidth, height = panelHeight, offsetY = 0.dp)
+        val labelStyle = TextStyle(fontSize = 11.sp)
+        val rowWidth = usableWidth - 16.dp
+        val slots = with(LocalDensity.current) {
+            val padding = 12.dp.roundToPx()
+            val minimum = maxOf(48.dp.roundToPx(), measurer.measure("搜索", labelStyle).size.width + padding)
+            val target = maxOf(measurer.measure("打开链接", labelStyle).size.width,
+                measurer.measure("写邮件", labelStyle).size.width,
+                measurer.measure(directAction?.label ?: "词典", labelStyle).size.width) + padding
+            toolbarSlotCount(rowWidth.roundToPx(), minimum, target)
+        }
+        DisposableEffect(scroller, compactHeight, density) {
+            val top = scroller.paddingTop
+            val bottom = scroller.paddingBottom
+            if (compactHeight) scroller.setPadding(scroller.paddingLeft,
+                (8 * density).toInt(), scroller.paddingRight, (8 * density).toInt())
+            bodyHeightPx = naturalBodyHeight()
+            onDispose {
+                if (compactHeight) scroller.setPadding(scroller.paddingLeft, top,
+                    scroller.paddingRight, bottom)
+            }
+        }
+        val maxOffsetX = ((availableWidth - placedMetrics.width) / 2 - sideMargin).coerceAtLeast(0.dp)
+        val maxOffsetY = ((availableHeight - placedMetrics.height) / 2).coerceAtLeast(0.dp)
+        val placedOffsetX = dragOffsetXdp.dp.coerceIn(-maxOffsetX, maxOffsetX)
+        val placedOffsetY = dragOffsetYdp.dp.coerceIn(-maxOffsetY, maxOffsetY)
         FloatingPanel(
             width = placedMetrics.width,
             height = placedMetrics.height,
@@ -346,99 +404,100 @@ internal fun BigBangOverlayContent(
                 },
             shape = panelShape,
             backgroundColor = panelBackground.copy(alpha = panelOpacity),
-            borderColor = panelBorder.copy(alpha = panelOpacity),
+            borderColor = panelBorder,
             shadowColor = if (maximumMetrics.multiWindow) null else shadowColor,
         ) {
             OverlayPanelScaffold(
+                modifier = Modifier.windowInsetsPadding(if (maximumMetrics.fullScreen) safeInsets else WindowInsets(0)),
+                minimumHeight = with(LocalDensity.current) { (headerPx + footerPx).toDp() + 56.dp },
                 topBar = {
-                    OverlayHeaderBar(
-                        backgroundColor = topBarColor.copy(alpha = panelOpacity),
-                        modifier = Modifier.pointerInput(panelAdjustmentEnabled, density, maxOffsetX, maxOffsetY) {
-                            if (!panelAdjustmentEnabled) return@pointerInput
-                            detectDragGestures(
-                                onDragEnd = { onPanelPositionChanged(dragOffsetXdp, dragOffsetYdp) },
-                            ) { change, dragAmount ->
-                                change.consume()
-                                dragOffsetXdp = (dragOffsetXdp + dragAmount.x / density)
-                                    .coerceIn(-maxOffsetX.value, maxOffsetX.value)
-                                dragOffsetYdp = (dragOffsetYdp + dragAmount.y / density)
-                                    .coerceIn(-maxOffsetY.value, maxOffsetY.value)
-                            }
-                        },
-                        topInset = placedMetrics.topSystemInset,
-                        leftInset = placedMetrics.leftSystemInset,
-                        rightInset = placedMetrics.rightSystemInset,
-                        stackedTitle = stackedTitle,
-                        leading = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                BigBangIconAction(
-                                    icon = MiuixIcons.Symbol.Edit.toImageVector(),
-                                    label = "编辑原文",
-                                    enabled = actionReady,
-                                    onClick = { editorText = originalText(); showEditor = true },
-                                )
-                                BigBangIconAction(
-                                    icon = MiuixIcons.Symbol.Tasks.toImageVector(),
-                                    label = if (allTextSelected) "取消全选" else "全选",
-                                    enabled = actionReady,
-                                    onClick = onSelectAll,
-                                    toggled = allTextSelected,
-                                )
-                            }
-                        },
-                        center = {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = stringResource(R.string.bigbang_overlay_title),
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = if (isRecognizing) "正在识别…"
-                                        else if (isSegmenting) "正在分词…"
-                                        else if (copyFeedback != null) copyFeedback.orEmpty()
-                                        else if (hasTextSelection) "已选 $selectedCharacterCount / $totalCharacterCount"
-                                        else "共 $totalCharacterCount 字符",
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                BigBangIconAction(
-                                    icon = MiuixIcons.Symbol.Undo.toImageVector(),
-                                    label = "撤销上次拆分、合并或编辑",
-                                    enabled = actionReady && canUndoEdit,
-                                    onClick = { onMoreAction(BigBangMoreAction.UndoEdit) },
-                                )
-                                BigBangIconAction(
-                                    icon = MiuixIcons.Symbol.Tune.toImageVector(),
-                                    label = "窗口外观",
-                                    enabled = !isSegmenting,
-                                    onClick = { showAppearance = true },
-                                )
-                            }
-                        },
-                    )
+                    Column(Modifier.onSizeChanged { headerPx = it.height }) {
+                        OverlayHeaderBar(
+                            backgroundColor = topBarColor.copy(alpha = panelOpacity),
+                            modifier = Modifier.pointerInput(panelAdjustmentEnabled, density, maxOffsetX, maxOffsetY) {
+                                if (!panelAdjustmentEnabled) return@pointerInput
+                                detectDragGestures(
+                                    onDragEnd = { onPanelPositionChanged(dragOffsetXdp, dragOffsetYdp) },
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetXdp = (dragOffsetXdp + dragAmount.x / density)
+                                        .coerceIn(-maxOffsetX.value, maxOffsetX.value)
+                                    dragOffsetYdp = (dragOffsetYdp + dragAmount.y / density)
+                                        .coerceIn(-maxOffsetY.value, maxOffsetY.value)
+                                }
+                            },
+                            stackedTitle = stackedTitle,
+                            leading = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    BigBangIconAction(
+                                        icon = MiuixIcons.Symbol.Edit.toImageVector(),
+                                        label = "编辑原文",
+                                        enabled = actionReady,
+                                        onClick = { editorText = originalText(); showEditor = true },
+                                    )
+                                    BigBangIconAction(
+                                        icon = MiuixIcons.Symbol.Tasks.toImageVector(),
+                                        label = if (allTextSelected) "取消全选" else "全选",
+                                        enabled = actionReady,
+                                        onClick = onSelectAll,
+                                        toggled = allTextSelected,
+                                    )
+                                }
+                            },
+                            center = {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (!compactHeight) Text(
+                                        text = stringResource(R.string.bigbang_overlay_title),
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (hasTextSelection) "已选 $selectedCharacterCount / $totalCharacterCount"
+                                            else "共 $totalCharacterCount 字符",
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        style = counterStyle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    BigBangIconAction(
+                                        icon = MiuixIcons.Symbol.Undo.toImageVector(),
+                                        label = "撤销上次拆分、合并或编辑",
+                                        enabled = actionReady && canUndoEdit,
+                                        onClick = { onMoreAction(BigBangMoreAction.UndoEdit) },
+                                    )
+                                    BigBangIconAction(
+                                        icon = MiuixIcons.Symbol.Tune.toImageVector(),
+                                        label = "窗口外观",
+                                        enabled = !isSegmenting,
+                                        onClick = { showAppearance = true },
+                                    )
+                                }
+                            },
+                        )
+                        if (feedback != null) {
+                            Text(feedback, Modifier.fillMaxWidth().heightIn(max = 64.dp)
+                                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                                color = MiuixTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        }
+                    }
                 },
                 bottomBar = {
                     Column(
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { footerPx = it.height }
                             .background(bottomBarColor.copy(alpha = panelOpacity))
-                            .padding(start = 8.dp + placedMetrics.leftSystemInset,
-                                end = 8.dp + placedMetrics.rightSystemInset,
-                                top = 6.dp, bottom = 6.dp + placedMetrics.bottomSystemInset),
+                            .padding(horizontal = 8.dp, vertical = if (compactHeight) 0.dp else 6.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (showDragHandle) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().height(44.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                     .background(MiuixTheme.colorScheme.surfaceContainer,
                                         RoundedCornerShape(10.dp))
                                     .graphicsLayer {
@@ -448,15 +507,14 @@ internal fun BigBangOverlayContent(
                                         scaleY = if (textDragStarted) 1.025f else 1f
                                         shadowElevation = lift
                                     }
-                                    .then(if (hasTextSelection) Modifier.pointerInput(
+                                    .then(if (hasTextSelection && !selectionChanging) Modifier.pointerInput(
                                         selectedDragText, hasTextSelection) {
                                         detectDragGestures(
                                             onDragStart = {
                                                 if (selectedDragText.isNotBlank()) {
-                                                    textDragStarted = true
-                                                    hapticFeedback.performHapticFeedback(
-                                                        HapticFeedbackType.LongPress)
-                                                    onDragSelectedText(selectedDragText)
+                                                textDragStarted = onDragSelectedText(selectedDragText)
+                                                if (textDragStarted) hapticFeedback.performHapticFeedback(
+                                                    HapticFeedbackType.LongPress)
                                                 }
                                             },
                                             onDragEnd = { textDragStarted = false },
@@ -472,6 +530,11 @@ internal fun BigBangOverlayContent(
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                if (hasTextSelection) {
+                                    Spacer(Modifier.size(4.dp, 18.dp).background(
+                                        MiuixTheme.colorScheme.onSurfaceVariantSummary, RoundedCornerShape(2.dp)))
+                                    Spacer(Modifier.size(8.dp))
+                                }
                                 Text(
                                     text = if (hasTextSelection) selectedDragText else "先选择词语后拖出",
                                     modifier = Modifier.weight(1f),
@@ -489,27 +552,28 @@ internal fun BigBangOverlayContent(
                                 }
                             }
                         }
+                        val coreWidth = if (slots == 3) rowWidth / 3 else maxOf(48.dp, rowWidth / 5)
                         val target = if (hasTextSelection) "选中内容" else "全文"
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Symbol.Copy.toImageVector(), "复制",
+                            BigBangToolbarAction(Modifier.width(coreWidth), MiuixIcons.Symbol.Copy.toImageVector(), "复制",
                                 if (copying) "正在复制" else "复制$target", onCopy, actionReady && !copying, primary = true)
-                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Symbol.Search.toImageVector(), "搜索",
+                            BigBangToolbarAction(Modifier.width(coreWidth), MiuixIcons.Symbol.Search.toImageVector(), "搜索",
                                 "搜索$target", onSearch, actionReady)
-                            if (directAction == null) {
+                            if (slots >= 4 && directAction == null) {
                                 BigBangToolbarAction(Modifier.weight(1f), DictionaryIcon, "词典",
                                     "用词典查询$target", { onMoreAction(BigBangMoreAction.Dictionary) }, actionReady)
-                            } else {
+                            } else if (slots >= 4 && directAction != null) {
                                 BigBangToolbarAction(Modifier.weight(1f), directAction.icon, directAction.label,
                                     directAction.label, { onOpenDirect(directAction) }, actionReady)
                             }
-                            if (hasTextSelection && showDirectSplitAction(canSplit, availableWidth.value)) {
-                                BigBangToolbarAction(
-                                    Modifier.weight(1f), MiuixIcons.Symbol.Cut.toImageVector(),
-                                    "拆分", "拆分选中词语", { onMoreAction(BigBangMoreAction.Split) },
-                                    actionReady && canSplit,
-                                )
+                            if (slots == 5 && inlineEdit != null) {
+                                val split = inlineEdit == BigBangMoreAction.Split
+                                BigBangToolbarAction(Modifier.weight(1f),
+                                    if (split) MiuixIcons.Symbol.Cut.toImageVector() else MiuixIcons.Symbol.Merge.toImageVector(),
+                                    if (split) "拆分" else "合并", if (split) "拆分选中词语" else "合并选中词语",
+                                    { onMoreAction(inlineEdit) }, actionReady)
                             }
-                            BigBangToolbarAction(Modifier.weight(1f), MiuixIcons.Symbol.More.toImageVector(), "更多",
+                            BigBangToolbarAction(Modifier.width(coreWidth), MiuixIcons.Symbol.More.toImageVector(), "更多",
                                 "更多操作", { showActions = true }, actionReady)
                         }
                     }
@@ -677,8 +741,12 @@ internal fun BigBangOverlayContent(
                         showActions = false
                         onStash()
                     }
+                    BigBangMoreRow(DictionaryIcon, "查词", actionReady) { runAction(BigBangMoreAction.Dictionary) }
                     if (directAction != null) {
-                        BigBangMoreRow(DictionaryIcon, "查词", actionReady) { runAction(BigBangMoreAction.Dictionary) }
+                        BigBangMoreRow(directAction.icon, directAction.label, actionReady) {
+                            showActions = false
+                            onOpenDirect(directAction)
+                        }
                     } else {
                         BigBangMoreRow(MiuixIcons.Symbol.Link.toImageVector(), "识别链接、邮箱和电话", actionReady) {
                             runAction(BigBangMoreAction.Direct)
@@ -704,12 +772,12 @@ private fun BigBangToolbarAction(
     enabled: Boolean,
     primary: Boolean = false,
 ) {
-    Box(modifier = modifier.height(56.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         TooltipBox(text = label, enabled = enabled) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .heightIn(min = 54.dp)
                     .background(
                         color = if (enabled && primary) {
                             MiuixTheme.colorScheme.primary.copy(alpha = 0.13f)

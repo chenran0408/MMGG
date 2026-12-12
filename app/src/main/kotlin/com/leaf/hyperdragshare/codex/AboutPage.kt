@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,8 +43,9 @@ fun DragShareAboutPage(
     context: Context,
     onBack: () -> Unit,
     onOpenLicenses: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
 ) {
-    var showGuide by remember { mutableStateOf(false) }
+    var showGuide by rememberSaveable { mutableStateOf(false) }
     PageScaffold(
         title = "关于",
         isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
@@ -54,6 +55,7 @@ fun DragShareAboutPage(
                     context = context,
                     showOnFirstRun = false,
                     requested = showGuide,
+                    onOpenDiagnostics = onOpenDiagnostics,
                     onDismiss = { showGuide = false },
                 )
         },

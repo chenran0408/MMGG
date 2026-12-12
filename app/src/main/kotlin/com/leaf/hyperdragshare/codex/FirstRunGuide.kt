@@ -7,7 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,61 +27,69 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private const val GUIDE_PREFERENCES = "first_run_guide"
 private const val KEY_CONFIRMED = "confirmed"
 
+internal fun guideVisible(requested: Boolean, showOnFirstRun: Boolean, confirmed: Boolean) =
+    requested || (showOnFirstRun && !confirmed)
+
+internal fun confirmGuide(context: Context, onDismiss: () -> Unit, onOpenDiagnostics: (() -> Unit)?) {
+    context.getSharedPreferences(GUIDE_PREFERENCES, Context.MODE_PRIVATE)
+        .edit().putBoolean(KEY_CONFIRMED, true).apply()
+    onDismiss()
+    onOpenDiagnostics?.invoke()
+}
+
+@Composable
+private fun GuideStep(title: String, instruction: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+        Text(instruction, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    }
+}
+
 @Composable
 internal fun FirstRunGuide(
     context: Context,
     showOnFirstRun: Boolean = true,
     requested: Boolean = false,
     onDismiss: () -> Unit = {},
-    onOpenDiagnostics: (() -> Unit)? = null,
+    onOpenDiagnostics: () -> Unit,
 ) {
     val preferences = remember(context) {
         context.getSharedPreferences(GUIDE_PREFERENCES, Context.MODE_PRIVATE)
     }
-    var show by remember { mutableStateOf(false) }
-
-    LaunchedEffect(preferences, showOnFirstRun, requested) {
-        show = requested || (showOnFirstRun && !preferences.getBoolean(KEY_CONFIRMED, false))
+    var show by rememberSaveable(requested, showOnFirstRun) {
+        mutableStateOf(guideVisible(requested, showOnFirstRun, preferences.getBoolean(KEY_CONFIRMED, false)))
+    }
+    val dismiss = {
+        show = false
+        onDismiss()
     }
 
     AppDialog(
         show = show,
         title = "开始使用 MMGG",
-        onDismissRequest = {
-            show = false
-            onDismiss()
-        },
+        onDismissRequest = dismiss,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "在 LSPosed 启用模块和推荐作用域，分别给 MMGG 和小米传送门授予 Root 权限，再重启。可在运行诊断检查授权。",
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "单指按住文字或图片，看到预览就拖动，未拖就松手会取消。双指按到设定时长即打开分词，图片先识字。",
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "从中转站把内容拖到聊天时，接收应用可能直接发送。",
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            val dismissGuide = {
-                preferences.edit().putBoolean(KEY_CONFIRMED, true).apply()
-                show = false
-                onDismiss()
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(text = if (onOpenDiagnostics == null) "知道了" else "稍后",
-                    onClick = dismissGuide, modifier = Modifier.weight(1f))
-                if (onOpenDiagnostics != null) TextButton(
-                    text = "运行诊断",
-                    onClick = { dismissGuide(); onOpenDiagnostics() },
-                    modifier = Modifier.weight(1f),
+            GuideStep("启用模块", "在 LSPosed 启用 MMGG 和推荐作用域，分别给 MMGG 和小米传送门授予 Root 权限，再重启手机。")
+            GuideStep("单指拖动 / 双指分词", "单指长按看到预览后拖动，未拖就松手会取消。双指长按分词，图片先识字。")
+            GuideStep("拖回聊天", "把中转站里的内容拖到聊天窗口，接收应用可能直接发送。")
+            val buttons: @Composable (Modifier) -> Unit = { buttonModifier ->
+                TextButton(text = "知道了", modifier = buttonModifier,
+                    onClick = { if (show) confirmGuide(context, dismiss, null) })
+                TextButton(
+                    text = "运行诊断", modifier = buttonModifier,
+                    onClick = { if (show) confirmGuide(context, dismiss, onOpenDiagnostics) },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
+            }
+            if (LocalDensity.current.fontScale > 1.3f) {
+                buttons(Modifier.fillMaxWidth())
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { buttons(Modifier.weight(1f)) }
             }
         }
     }

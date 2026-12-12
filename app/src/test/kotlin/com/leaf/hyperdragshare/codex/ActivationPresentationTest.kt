@@ -231,4 +231,19 @@ class ActivationPresentationTest {
         rootInputError = "",
         pressReaderError = "",
     )
+
+    @Test fun pressMetricRespectsUnknownEvidenceAndDisabledModules() {
+        assertEquals("待确认", pressStatus(snapshot().copy(injection = ActivationEvidence.UNKNOWN), false))
+        assertEquals("待确认", pressStatus(snapshot().copy(portalEnabled = null), false))
+        assertEquals("未开启", pressStatus(snapshot().copy(thumbTriggerEnabled = false), false))
+        assertEquals("检查中", pressStatus(snapshot(), true))
+        assertEquals("可用", pressStatus(snapshot(), false))
+    }
+
+    @Test fun diagnosticSummaryNamesKnownInputFailureWithoutGuessingUnknownAuthorization() {
+        val failed = snapshot().copy(rootInput = ActivationEvidence.UNAVAILABLE)
+        val unknown = snapshot().copy(rootInput = ActivationEvidence.UNKNOWN)
+        assertTrue(diagnosticImpact(failed, activationPresentation(failed, false, true, true))!!.contains("触摸输入不可用"))
+        assertTrue(diagnosticImpact(unknown, activationPresentation(unknown, false, true, true))!!.contains("待确认"))
+    }
 }

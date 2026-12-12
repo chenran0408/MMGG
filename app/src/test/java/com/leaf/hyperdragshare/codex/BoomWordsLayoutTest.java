@@ -68,6 +68,9 @@ public class BoomWordsLayoutTest {
         assertFalse(layout.canMergeSelectedWords(selected(0, 2)));
         assertFalse(layout.canMergeSelectedWords(selected(1, 2)));
         assertTrue(layout.canMergeSelectedWords(selected(0, 1)));
+        assertTrue(layout.canMergeAsOne(selected(0, 1)));
+        assertFalse(layout.canMergeAsOne(selected(0, 1, 3)));
+        assertFalse(layout.canMergeAsOne(selected(0, 1, 2)));
         assertFalse(layout.canSplitSelectedWords(selected(0, 1)));
         TreeSet<Integer> merged = layout.mergeSelectedWords(selected(0, 1));
         assertTrue(layout.canSplitSelectedWords(merged));

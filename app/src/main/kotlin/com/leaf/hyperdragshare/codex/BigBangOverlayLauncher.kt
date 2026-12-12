@@ -1,5 +1,6 @@
 package com.leaf.hyperdragshare.codex
 
+import androidx.core.view.WindowCompat
 import android.content.Context
 import android.content.ClipData
 import android.content.Intent
@@ -208,6 +209,10 @@ object BigBangOverlayLauncher {
             },
             onFailure = { report(app, it) },
         ) { session.Content() }
+        WindowCompat.setDecorFitsSystemWindows(overlay.window, false)
+        overlay.window.attributes = overlay.window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
         app.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         active = overlay
         activePressAt = pressConfirmedAt

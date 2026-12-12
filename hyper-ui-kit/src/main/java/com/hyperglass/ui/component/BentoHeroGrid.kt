@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -43,7 +45,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 enum class BentoStatus {
-    Active, Inactive, Warning, Accent;
+    Active, Inactive, Warning, Accent, Neutral;
 
     val defaultIcon: ImageVector
         get() = when (this) {
@@ -51,6 +53,7 @@ enum class BentoStatus {
             Inactive -> Icons.Rounded.ErrorOutline
             Warning -> Icons.Rounded.WarningAmber
             Accent -> Icons.Rounded.Info
+            Neutral -> Icons.Rounded.HelpOutline
         }
 }
 
@@ -69,7 +72,10 @@ internal fun bentoStatusColors(status: BentoStatus, dark: Boolean): Pair<Color, 
     BentoStatus.Inactive -> Color(if (dark) 0xFF3D1C1C else 0xFFFDE8E8) to Color(0xFFDC3545)
     BentoStatus.Warning -> Color(if (dark) 0xFF423015 else 0xFFFFF0CD) to Color(0xFFE99A22)
     BentoStatus.Accent -> Color(if (dark) 0xFF212D49 else 0xFFE6EDFF) to Color(0xFF3578F6)
+    BentoStatus.Neutral -> Color(if (dark) 0xFF303238 else 0xFFEEF0F3) to Color(if (dark) 0xFFBCC1CA else 0xFF606672)
 }
+
+internal fun stackBentoCards(width: Float, fontScale: Float) = width < 320f * fontScale
 
 @Composable
 fun BentoHeroGrid(
@@ -78,11 +84,21 @@ fun BentoHeroGrid(
     bottomMetric: BentoMetricCardSpec,
     modifier: Modifier = Modifier.firstCard(),
 ) {
-    Row(Modifier.fillMaxWidth().then(modifier), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatusCard(primary, Modifier.weight(1.45f))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard(topMetric)
-            MetricCard(bottomMetric)
+    BoxWithConstraints(Modifier.fillMaxWidth().then(modifier)) {
+        if (stackBentoCards(maxWidth.value, LocalDensity.current.fontScale)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatusCard(primary, Modifier.fillMaxWidth())
+                MetricCard(topMetric)
+                MetricCard(bottomMetric)
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatusCard(primary, Modifier.weight(1.45f))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard(topMetric)
+                    MetricCard(bottomMetric)
+                }
+            }
         }
     }
 }
@@ -98,6 +114,7 @@ private fun StatusCard(spec: BentoStatusCardSpec, modifier: Modifier) {
             BentoStatus.Inactive -> colors.errorContainer to colors.error
             BentoStatus.Warning -> bentoStatusColors(spec.status, dark)
             BentoStatus.Accent -> colors.primaryContainer to colors.primary
+            BentoStatus.Neutral -> colors.surfaceContainer to colors.onSurfaceVariantSummary
         }
     } else {
         bentoStatusColors(spec.status, dark)
@@ -120,9 +137,9 @@ private fun StatusCard(spec: BentoStatusCardSpec, modifier: Modifier) {
                 imageVector = spec.icon,
                 contentDescription = null,
                 tint = tint.copy(alpha = 0.8f),
-                modifier = Modifier.align(Alignment.BottomEnd).offset(27.dp, 31.dp).size(110.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(42.dp),
             )
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 58.dp)) {
                 Text(spec.title, style = MiuixTheme.textStyles.title3,
                     fontWeight = FontWeight.SemiBold)
                 Text(spec.subtitle,

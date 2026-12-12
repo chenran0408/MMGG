@@ -497,6 +497,16 @@ public class BoomWordsLayout {
         return false;
     }
 
+    public boolean canMergeAsOne(TreeSet<Integer> selectedIds) {
+        if (selectedIds.size() < 2) return false;
+        int previous = selectedIds.first();
+        for (int index : selectedIds.tailSet(previous, false)) {
+            if (index != previous + 1 || isHardBreakIndex(index)) return false;
+            previous = index;
+        }
+        return true;
+    }
+
     public boolean canSplitSelectedWords(TreeSet<Integer> selectedIds) {
         for (int index : selectedIds) {
             Word word = mWords.get(index);

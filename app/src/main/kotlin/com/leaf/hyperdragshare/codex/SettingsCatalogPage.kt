@@ -125,22 +125,25 @@ internal fun SettingsHomePage(
                             when (status.overallState) {
                                 ActivationState.NORMAL -> BentoStatus.Active
                                 ActivationState.NEEDS_ACTION -> BentoStatus.Warning
-                                else -> BentoStatus.Accent
+                                else -> BentoStatus.Neutral
                             }, status.homeTitle,
-                            "Root ${snapshot?.root.label()}\n${serviceConnectionLabel(service != null)}",
+                            status.homeSummary ?: "Root ${snapshot?.root.label()}\n${serviceConnectionLabel(service != null)}",
                             onClick = onOpenDiagnostics,
                         ),
-                        BentoMetricCardSpec(snapshot?.injection.label(), "传送门注入"),
-                        BentoMetricCardSpec(BuildConfig.VERSION_NAME, "当前版本"),
+                        BentoMetricCardSpec(if (activation.refreshing) "检查中" else snapshot?.injection.label(), "传送门注入"),
+                        BentoMetricCardSpec(pressStatus(snapshot, activation.refreshing), "按压取词"),
                         modifier = Modifier.nextCard(),
                     )
                 }
                 item("quick") {
                     AppCard(Modifier.nextCard()) {
-                        SettingsNavigationPreference("运行诊断", statusSummary(activation),
-                            SettingModule.GENERAL.icon, onClick = onOpenDiagnostics)
+                        val stash = directory.first { it.id == "stash.open" }
+                        SettingsNavigationPreference("打开中转站", stash.prerequisite ?: stash.summary,
+                            stash.icon, enabled = stash.enabled, onClick = requireNotNull(stash.open))
                         SettingsNavigationPreference("功能管理", "传送门、手势、小窗与复制直达",
                             SettingModule.GESTURES.icon, onClick = { navigateTo(1) })
+                        val landscape = directory.first { it.id == "drag.disableSingleFingerInLandscape" }
+                        landscape.content(landscape.enabled)
                     }
                 }
             } else if (tab == CatalogTab.FEATURES) {
@@ -150,11 +153,7 @@ internal fun SettingsHomePage(
                             if (module == SettingModule.GENERAL) continue
                             SettingsNavigationPreference(
                                 title = module.title,
-                                summary = when (module) {
-                                    SettingModule.GESTURES -> "底角斜滑与蜂巢"
-                                    SettingModule.COPY_DIRECT -> "复制卡片与浏览器"
-                                    else -> null
-                                },
+                                summary = module.featureSummary(),
                                 icon = module.icon,
                                 onClick = { focus.clearFocus(); onOpenModule(module) },
                             )
@@ -184,9 +183,25 @@ internal fun SettingsHomePage(
     FirstRunGuide(context, onOpenDiagnostics = onOpenDiagnostics)
 }
 
-private fun statusSummary(monitor: ActivationMonitorState) = activationPresentation(
-    monitor.snapshot, monitor.checking, monitor.portalInstalled, monitor.aicrInstalled,
-).homeSummary
+internal fun SettingModule.featureSummary() = when (this) {
+    SettingModule.PORTAL -> "长按取词、图片识字、拖拽分享与中转站"
+    SettingModule.GESTURES -> "底角斜滑与蜂巢"
+    SettingModule.FREEFORM -> "小窗启动、布局与窗外操作"
+    SettingModule.COPY_DIRECT -> "复制卡片与浏览器"
+    SettingModule.GENERAL -> null
+}
+
+internal fun pressStatus(snapshot: ActivationSnapshot?, refreshing: Boolean): String = when {
+    refreshing -> "检查中"
+    snapshot?.portalEnabled == null -> "待确认"
+    !snapshot.portalEnabled || !snapshot.thumbTriggerEnabled -> "未开启"
+    else -> when (snapshot.pressFeature) {
+        ActivationState.NORMAL -> "可用"
+        ActivationState.NEEDS_ACTION -> "待处理"
+        ActivationState.CHECKING -> "检查中"
+        else -> "待确认"
+    }
+}
 
 internal fun serviceConnectionLabel(connected: Boolean) = if (connected) "LSPosed 服务已连接" else "LSPosed 服务未连接"
 

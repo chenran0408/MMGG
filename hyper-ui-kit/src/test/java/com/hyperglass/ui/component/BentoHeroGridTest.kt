@@ -15,7 +15,7 @@ class BentoHeroGridTest {
             assertNull(spec.onClick)
             spec.icon
         }
-        assertEquals(4, icons.distinct().size)
+        assertEquals(BentoStatus.entries.size, icons.distinct().size)
     }
 
     @Test fun activeAndInactiveColorsMatchReference() {
@@ -32,5 +32,12 @@ class BentoHeroGridTest {
         assertSame(icon, spec.icon)
         spec.onClick?.invoke()
         assertEquals(1, clicks)
+    }
+
+    @Test fun narrowOrEnlargedTextUsesFullWidthCards() {
+        assertEquals(false, stackBentoCards(360f, 1f))
+        assertEquals(true, stackBentoCards(310f, 1f))
+        assertEquals(true, stackBentoCards(411f, 1.5f))
+        assertEquals(true, stackBentoCards(600f, 2f))
     }
 }

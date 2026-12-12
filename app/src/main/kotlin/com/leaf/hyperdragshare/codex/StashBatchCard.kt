@@ -41,6 +41,9 @@ internal fun stashBatchLabel(entries: List<StashStore.Entry>): String = when {
 }
 
 /** Secondary management actions appear only for a selection that can use them. */
+internal fun canGroupStashEntries(entries: List<StashStore.Entry>) =
+    entries.size > 1 && entries.any { it.batchId != entries.first().batchId }
+
 @Composable
 internal fun StashGroupingActions(
     entries: List<StashStore.Entry>,
@@ -49,13 +52,13 @@ internal fun StashGroupingActions(
     onGroup: () -> Unit,
     onUngroup: () -> Unit,
 ) {
-    val canGroup = entries.size > 1 && entries.any { it.batchId != entries.first().batchId }
+    val canGroup = canGroupStashEntries(entries)
     if (!canGroup && !canUngroup) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (canGroup) TextButton("分组", onGroup, enabled = enabled,
-            modifier = Modifier.weight(1f).height(44.dp))
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp))
         if (canUngroup) TextButton("拆开", onUngroup, enabled = enabled,
-            modifier = Modifier.weight(1f).height(44.dp))
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp))
     }
 }
 

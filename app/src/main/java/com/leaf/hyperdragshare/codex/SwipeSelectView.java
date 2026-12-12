@@ -89,6 +89,7 @@ public class SwipeSelectView extends LinearLayout {
                 mSelectionBeforeGesture = new TreeSet<>(mBoomPage.mBoomActionHandler.mSelectedId);
                 initSelection(touchedChip.index);
                 mBoomPage.freezeSelectionRows();
+                mBoomPage.notifySelectionChanged();
                 mIsSelected = !touchedChip.word.isSelected();
                 mAutoScrollVelocity = 0;
                 break;
@@ -100,6 +101,7 @@ public class SwipeSelectView extends LinearLayout {
                     if (Math.max(dx, dy) <= slop) break;
                     if (dy >= dx || mStartIndex < 0) {
                         mGesture = Gesture.SCROLLING;
+                        mBoomPage.notifySelectionChanged();
                         requestDisallowInterceptTouchEvent(false);
                         break;
                     }

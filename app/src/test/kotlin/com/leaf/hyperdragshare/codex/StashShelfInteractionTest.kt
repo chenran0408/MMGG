@@ -389,4 +389,12 @@ class StashShelfInteractionTest {
     private fun state(shelf: Any, name: String, value: Any?) {
         (field(shelf, "$name\$delegate") as MutableState<Any?>).value = value
     }
+
+    @Test fun expandedSizeLeavesRoomForControlsAndAnImageInEitherOrientation() {
+        for ((width, height) in listOf(320 to 640, 640 to 320, 360 to 720, 720 to 360, 280 to 248)) {
+            val size = stashShelfSize(width, height, 1f, 2f)
+            assertTrue(size.width in 208..width)
+            assertTrue(size.height in minOf(height, 48 * 3 + 112 + 40)..height)
+        }
+    }
 }

@@ -1,5 +1,9 @@
 package com.leaf.hyperdragshare.codex
 
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -51,8 +55,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.LocalActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.union
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.core.view.WindowInsetsControllerCompat
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -155,40 +162,20 @@ internal fun rememberOverlayPanelMetrics(
 ): OverlayPanelMetrics {
     val configuration = LocalConfiguration.current
     val activity = LocalActivity.current
-    val view = LocalView.current
     val density = LocalDensity.current
-    val screenWidth = configuration.screenWidthDp.dp
-    val screenHeight = configuration.screenHeightDp.dp
+    val size = LocalWindowInfo.current.containerSize
+    val screenWidth = with(density) { size.width.toDp() }
+    val screenHeight = with(density) { size.height.toDp() }
     val inMultiWindow = activity?.isInMultiWindowMode == true
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val fullScreen = forceFullscreen || inMultiWindow || landscape
-    val systemBarsInsets = ViewCompat.getRootWindowInsets(view)
-        ?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-    val topSystemInset = if (fullScreen) {
-        with(density) { ((systemBarsInsets?.top ?: 0) * 3 / 4).toDp() }
-    } else {
-        0.dp
-    }
-    val bottomSystemInset = if (fullScreen && landscape) {
-        with(density) { (systemBarsInsets?.bottom ?: 0).toDp() / 3 }
-    } else if (fullScreen) {
-        with(density) { (systemBarsInsets?.bottom ?: 0).toDp() }
-    } else {
-        0.dp
-    }
-    val leftSystemInset = if (fullScreen) {
-        with(density) { (systemBarsInsets?.left ?: 0).toDp() }
-    } else {
-        0.dp
-    }
-    val rightSystemInset = if (fullScreen) {
-        with(density) { (systemBarsInsets?.right ?: 0).toDp() }
-    } else {
-        0.dp
-    }
-    val topInset = if (fullScreen) 0.dp else 72.dp
-    val bottomInset = if (fullScreen) 0.dp else 56.dp
-    val safeHeight = screenHeight - topInset - bottomInset
+    val insets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures)
+    val direction = LocalLayoutDirection.current
+    val topSystemInset = with(density) { insets.getTop(this).toDp() }
+    val bottomSystemInset = with(density) { insets.getBottom(this).toDp() }
+    val leftSystemInset = with(density) { insets.getLeft(this, direction).toDp() }
+    val rightSystemInset = with(density) { insets.getRight(this, direction).toDp() }
+    val safeHeight = (screenHeight - topSystemInset - bottomSystemInset).coerceAtLeast(0.dp)
     return OverlayPanelMetrics(
         width = screenWidth,
         height = if (fullScreen) {
@@ -201,10 +188,10 @@ internal fun rememberOverlayPanelMetrics(
         cornerRadius = if (fullScreen) 0.dp else 30.dp,
         multiWindow = inMultiWindow,
         fullScreen = fullScreen,
-        topSystemInset = topSystemInset,
-        bottomSystemInset = bottomSystemInset,
-        leftSystemInset = leftSystemInset,
-        rightSystemInset = rightSystemInset,
+        topSystemInset = if (fullScreen) topSystemInset else 0.dp,
+        bottomSystemInset = if (fullScreen) bottomSystemInset else 0.dp,
+        leftSystemInset = if (fullScreen) leftSystemInset else 0.dp,
+        rightSystemInset = if (fullScreen) rightSystemInset else 0.dp,
     )
 }
 
@@ -240,12 +227,18 @@ internal fun BoxScope.overlayPanelPlacement(
 internal fun OverlayPanelScaffold(
     topBar: @Composable () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    minimumHeight: Dp = 0.dp,
     content: @Composable (Modifier) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        topBar()
-        content(Modifier.weight(1f).fillMaxWidth())
-        bottomBar()
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Very short IME/split-screen hosts must still expose both action rows.
+        val scroll = if (maxHeight < minimumHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.fillMaxWidth().then(scroll).height(maxOf(maxHeight, minimumHeight))) {
+            topBar()
+            content(Modifier.weight(1f).fillMaxWidth())
+            bottomBar()
+        }
     }
 }
 
