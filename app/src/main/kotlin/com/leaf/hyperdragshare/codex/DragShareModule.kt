@@ -16,7 +16,7 @@ class DragShareModule : XposedModule() {
             HookFeatureFlags.read(getRemotePreferences(HookFeatureFlags.PREFS))
         } catch (error: RuntimeException) {
             log(4, "HyperDragShare", "Cannot read feature switches; skipping feature hooks", error)
-            HookFeatureFlags(false, false, false)
+            HookFeatureFlags(false, false, false, false)
         }
         HookFeatureFlags.setStartup(flags)
     }

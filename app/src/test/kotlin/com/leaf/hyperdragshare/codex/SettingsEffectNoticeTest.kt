@@ -13,7 +13,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowToast
-import java.time.Duration
 import java.util.LinkedHashSet
 
 @RunWith(RobolectricTestRunner::class)
@@ -77,8 +76,6 @@ class SettingsEffectNoticeTest {
 
         saveGestureBooleanSetting(context, store, ConfigContract.KEY_ENABLED, true)
 
-        // ConfigStore coalesces writes for 120 ms before persisting and notifying hosts.
-        ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(120))
         assertTrue(store.preferences().getBoolean(ConfigContract.KEY_ENABLED, false))
         assertToastEquals("已保存，下次手势生效")
     }

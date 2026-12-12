@@ -248,7 +248,7 @@ internal abstract class ModernOverlayComposeView(
 
     fun updateNativeBackdropBlurAvailability(enabled: Boolean, blurRadiusPx: Int): Boolean {
         nativeBackdropBlurEnabled = enabled
-        nativeGlassRequested = enabled
+        nativeGlassRequested = enabled && settings.modernNativeGlassEnabled
         requestedBlurRadiusPx = blurRadiusPx
         return applyRequestedNativeGlass()
     }

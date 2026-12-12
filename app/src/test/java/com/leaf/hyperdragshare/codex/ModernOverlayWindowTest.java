@@ -120,7 +120,7 @@ public final class ModernOverlayWindowTest {
         assertFalse(backdrop.isActive());
     }
 
-    private static final class FakeGlassApi implements NativeGlassBackdrop.GlassApi {
+    static final class FakeGlassApi implements NativeGlassBackdrop.GlassApi {
         boolean passWindowBlurEnabled;
 
         @Override

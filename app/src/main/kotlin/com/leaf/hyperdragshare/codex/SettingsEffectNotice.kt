@@ -2,6 +2,7 @@ package com.leaf.hyperdragshare.codex
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.runtime.compositionLocalOf
 import com.leaf.hyperdragshare.gestures.config.ConfigStore
 
 internal typealias DragShareSettingsMutation =
@@ -60,6 +61,7 @@ internal fun classifySettingsEffectNotices(
         || previous.simpleMenuEdgeDistanceDp != next.simpleMenuEdgeDistanceDp
         || previous.iconOpacityPercent != next.iconOpacityPercent
         || previous.modernBlurRadiusDp != next.modernBlurRadiusDp
+        || previous.modernNativeGlassEnabled != next.modernNativeGlassEnabled
         || previous.modernGlassOpacityPercent != next.modernGlassOpacityPercent
         || previous.closeMenuWhenPointerLeaves != next.closeMenuWhenPointerLeaves
         || previous.hiddenTargetKeys != next.hiddenTargetKeys
@@ -111,9 +113,10 @@ internal fun saveGestureBooleanSetting(
     store: ConfigStore,
     key: String,
     value: Boolean,
+    pending: Boolean = false,
 ) {
     store.putBoolean(key, value)
-    showGestureConfigSaved(context)
+    showGestureConfigSaved(context, pending)
 }
 
 internal fun saveGestureIntegerSetting(
@@ -121,15 +124,20 @@ internal fun saveGestureIntegerSetting(
     store: ConfigStore,
     key: String,
     value: Int,
+    pending: Boolean = false,
 ) {
     store.putInt(key, value)
-    showGestureConfigSaved(context)
+    showGestureConfigSaved(context, pending)
 }
 
-internal fun showGestureConfigSaved(context: Context) {
+internal val LocalGesturesRestartPending = compositionLocalOf { false }
+
+internal fun gestureSavedMessage(pending: Boolean) = if (pending) "设置已保存，软重启后生效" else "已保存，下次手势生效"
+
+internal fun showGestureConfigSaved(context: Context, pending: Boolean) {
     Toast.makeText(
         context,
-        "已保存，下次手势生效",
+        gestureSavedMessage(pending),
         Toast.LENGTH_SHORT,
     ).show()
 }

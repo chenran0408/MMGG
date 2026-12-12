@@ -102,16 +102,8 @@ public final class ConfigProvider extends ContentProvider {
                             ConfigContract.MAX_FAN_ANIMATION_SPEED, prefs.getInt(
                                     ConfigContract.KEY_FAN_ANIMATION_SPEED,
                                     ConfigContract.DEFAULT_FAN_ANIMATION_SPEED))));
-            out.putInt(ConfigContract.KEY_BOTTOM_ANIMATION_SPEED, clamp(prefs.getInt(
-                    ConfigContract.KEY_BOTTOM_ANIMATION_SPEED,
-                    prefs.getInt(ConfigContract.KEY_FAN_ANIMATION_SPEED,
-                            ConfigContract.DEFAULT_BOTTOM_ANIMATION_SPEED)),
-                    ConfigContract.MIN_FAN_ANIMATION_SPEED,
-                    ConfigContract.MAX_FAN_ANIMATION_SPEED));
-            out.putBoolean(ConfigContract.KEY_BOTTOM_TRIGGER_HAPTIC, prefs.getBoolean(
-                    ConfigContract.KEY_BOTTOM_TRIGGER_HAPTIC,
-                    prefs.getBoolean(ConfigContract.KEY_HAPTIC,
-                            ConfigContract.DEFAULT_BOTTOM_TRIGGER_HAPTIC)));
+            out.putInt(ConfigContract.KEY_BOTTOM_ANIMATION_SPEED, ConfigStore.bottomAnimationSpeed(prefs));
+            out.putBoolean(ConfigContract.KEY_BOTTOM_TRIGGER_HAPTIC, ConfigStore.bottomTriggerHaptic(prefs));
             out.putInt(ConfigContract.KEY_SELECTION_TRANSFORM_LEVEL, clamp(prefs.getInt(
                     ConfigContract.KEY_SELECTION_TRANSFORM_LEVEL,
                     ConfigContract.DEFAULT_SELECTION_TRANSFORM_LEVEL),
@@ -139,18 +131,7 @@ public final class ConfigProvider extends ContentProvider {
                     ConfigContract.KEY_FORCE_CIRCULAR_ICONS,
                     ConfigContract.DEFAULT_FORCE_CIRCULAR_ICONS));
             out.putBoolean(ConfigContract.KEY_FAN_FIXED_SEVEN_ROWS, false);
-            int fanLayoutMode = prefs.contains(ConfigContract.KEY_FAN_LAYOUT_MODE)
-                    ? prefs.getInt(ConfigContract.KEY_FAN_LAYOUT_MODE,
-                    ConfigContract.DEFAULT_FAN_LAYOUT_MODE)
-                    : prefs.getBoolean(ConfigContract.KEY_FAN_FIXED_SEVEN_ROWS,
-                    ConfigContract.DEFAULT_FAN_FIXED_SEVEN_ROWS)
-                    ? ConfigContract.FAN_LAYOUT_SMART
-                    : ConfigContract.FAN_LAYOUT_SMART;
-            if (fanLayoutMode == ConfigContract.FAN_LAYOUT_FIXED_SEVEN) {
-                fanLayoutMode = ConfigContract.FAN_LAYOUT_SMART;
-            }
-            out.putInt(ConfigContract.KEY_FAN_LAYOUT_MODE, clamp(fanLayoutMode,
-                    ConfigContract.FAN_LAYOUT_SMART, ConfigContract.FAN_LAYOUT_CUSTOM));
+            out.putInt(ConfigContract.KEY_FAN_LAYOUT_MODE, ConfigStore.fanLayoutMode(prefs));
             int outer = clamp(prefs.getInt(ConfigContract.KEY_FAN_CUSTOM_OUTER_COUNT,
                             ConfigContract.DEFAULT_FAN_CUSTOM_OUTER_COUNT),
                     ConfigContract.MIN_FAN_CUSTOM_ROW_COUNT,

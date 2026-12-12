@@ -1,7 +1,7 @@
 package com.leaf.hyperdragshare.codex
 
 import android.content.Context
-import android.content.ContextWrapper
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.res.Configuration
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -33,9 +33,10 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.GridView
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -64,31 +65,14 @@ internal fun gestureSettingEntries(
         BottomCornerPreviewOverlay(context.applicationContext)
     }
     var previewVisible by remember(previewOverlay) { mutableStateOf(false) }
-    val previewLifecycleOwner = remember(context) { findPreviewLifecycleOwner(context) }
-    DisposableEffect(previewOverlay, previewLifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                previewOverlay.stop()
-                previewVisible = false
-            }
-        }
-        previewLifecycleOwner?.lifecycle?.addObserver(observer)
-        onDispose {
-            previewLifecycleOwner?.lifecycle?.removeObserver(observer)
-            previewOverlay.stop()
-        }
+    val stopPreview: () -> Unit = {
+        previewOverlay.stop()
+        previewVisible = false
     }
-    DisposableEffect(previewOverlay, previewPageActive) {
-        if (!previewPageActive) {
-            previewOverlay.stop()
-            previewVisible = false
-        }
-        onDispose {
-            if (!previewPageActive) {
-                previewOverlay.stop()
-                previewVisible = false
-            }
-        }
+    val previewLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(previewOverlay, previewLifecycleOwner, previewPageActive, gesturesEnabled) {
+        val dispose = observePreviewStops(previewLifecycleOwner, stopPreview)
+        onDispose { dispose() }
     }
     val scheme = MiuixTheme.colorScheme
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -125,9 +109,8 @@ internal fun gestureSettingEntries(
         if (previewPageActive && previewOverlay.show(previewData())) previewVisible = true
         else Toast.makeText(context, "请先允许 MMGG 显示悬浮窗，再开始屏幕预览。", Toast.LENGTH_LONG).show()
     }
-    val stopPreview: () -> Unit = {
-        previewOverlay.stop()
-        previewVisible = false
+    val hasHoneycombTargets = remember(prefs.getString(C.KEY_HONEYCOMB_COMPONENTS, "[]")) {
+        store.getHoneycombTargets().isNotEmpty()
     }
     val entries = mutableListOf<SettingEntry>()
     var currentModule = SettingModule.GESTURES
@@ -139,22 +122,7 @@ internal fun gestureSettingEntries(
         if (currentModule == SettingModule.GESTURES) result += C.KEY_ENABLED
         when {
             key.startsWith("honeycomb_") && key != C.KEY_HONEYCOMB_ENABLED -> result += C.KEY_HONEYCOMB_ENABLED
-            key == C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED -> {
-                result += C.KEY_BOTTOM_PORTRAIT_ENABLED
-                result += C.KEY_HONEYCOMB_ENABLED
-            }
-            key == C.KEY_BOTTOM_LANDSCAPE_SECOND_STAGE_ENABLED -> {
-                result += C.KEY_BOTTOM_LANDSCAPE_ENABLED
-                result += C.KEY_HONEYCOMB_ENABLED
-            }
-            key == C.KEY_BOTTOM_PORTRAIT_HONEYCOMB_FREEFORM -> {
-                result += C.KEY_BOTTOM_PORTRAIT_ENABLED
-                result += C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED
-            }
-            key == C.KEY_BOTTOM_LANDSCAPE_HONEYCOMB_FREEFORM -> {
-                result += C.KEY_BOTTOM_LANDSCAPE_ENABLED
-                result += C.KEY_BOTTOM_LANDSCAPE_SECOND_STAGE_ENABLED
-            }
+            else -> result += secondStageRequirements(key)
         }
         if (currentModule == SettingModule.FREEFORM) {
             when (key) {
@@ -194,6 +162,7 @@ internal fun gestureSettingEntries(
     fun dependencyDefault(key: String): Boolean = when (key) {
         C.KEY_ENABLED -> C.DEFAULT_ENABLED
         C.KEY_HONEYCOMB_ENABLED -> C.DEFAULT_HONEYCOMB_ENABLED
+        C.KEY_HONEYCOMB_LANDSCAPE_ENABLED -> C.DEFAULT_HONEYCOMB_LANDSCAPE_ENABLED
         C.KEY_BOTTOM_PORTRAIT_ENABLED -> C.DEFAULT_BOTTOM_PORTRAIT_ENABLED
         C.KEY_BOTTOM_LANDSCAPE_ENABLED -> C.DEFAULT_BOTTOM_LANDSCAPE_ENABLED
         C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED -> C.DEFAULT_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED
@@ -206,11 +175,11 @@ internal fun gestureSettingEntries(
         else -> false
     }
 
-    fun dependencySummary(keys: List<String>): String? = keys.takeIf { it.isNotEmpty() }
-        ?.joinToString("、") { key ->
+    fun dependencySummary(missing: String?): String? = missing?.let { key ->
             when (key) {
-                C.KEY_ENABLED -> "启用手势总开关"
-                C.KEY_HONEYCOMB_ENABLED -> "启用蜂巢"
+                C.KEY_ENABLED -> "通用设置中的手势增强总开关"
+                C.KEY_HONEYCOMB_ENABLED -> "蜂巢布局中的「启用蜂巢」"
+                C.KEY_HONEYCOMB_LANDSCAPE_ENABLED -> "蜂巢布局中的「横屏蜂巢」"
                 C.KEY_BOTTOM_PORTRAIT_ENABLED -> "竖屏底角手势"
                 C.KEY_BOTTOM_LANDSCAPE_ENABLED -> "横屏底角手势"
                 C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED -> "竖屏二段蜂巢"
@@ -245,10 +214,11 @@ internal fun gestureSettingEntries(
     ) {
         val required = dependencies(id)
         revision.intValue
-        val registryEnabled = required.all {
-            if (it == C.KEY_ENABLED) gesturesEnabled
-            else (localValues[it] as? Boolean) ?: prefs.getBoolean(it, dependencyDefault(it))
+        val missing = required.firstOrNull {
+            if (it == C.KEY_ENABLED) !gesturesEnabled
+            else !((localValues[it] as? Boolean) ?: prefs.getBoolean(it, dependencyDefault(it)))
         }
+        val prerequisite = dependencySummary(missing) ?: honeycombTargetHint(id, hasHoneycombTargets)
         entries += SettingEntry(
             id = id,
             title = title,
@@ -257,8 +227,8 @@ internal fun gestureSettingEntries(
             summary = summary,
             keywords = keywords(currentGroup, title, summary),
             icon = icon,
-            enabled = registryEnabled,
-            prerequisite = dependencySummary(required),
+            enabled = prerequisite == null,
+            prerequisite = prerequisite,
             open = open,
             content = draw,
         )
@@ -292,7 +262,7 @@ internal fun gestureSettingEntries(
 
     fun targetAction(id: String, title: String, summary: String, target: String) {
         val open = { onManageTargets(target) }
-        register(id, title, summary, MiuixIcons.GridView, open) { enabled ->
+        register(id, title, summary, MiuixIcons.Symbol.GridView.toImageVector(), open) { enabled ->
             GestureActionPreference(title, summary, enabled, open)
         }
     }
@@ -307,7 +277,7 @@ internal fun gestureSettingEntries(
             module = currentModule, group = currentGroup,
             summary = resetSummary,
             keywords = "重置 默认 恢复",
-            icon = MiuixIcons.Refresh,
+            icon = MiuixIcons.Symbol.Refresh.toImageVector(),
             content = { enabled -> GestureResetPreference(context, store, localValues, revision, resetTitle, resetSummary, enabled) },
         )
     }
@@ -315,6 +285,8 @@ internal fun gestureSettingEntries(
     currentModule = SettingModule.GESTURES
     currentGroup = "总开关与通用"
     bool("触发震动", "手势成功触发时反馈", C.KEY_HAPTIC, C.DEFAULT_HAPTIC)
+    bool("隐藏最近任务清理按钮", "仅在支持此功能的小米系统桌面或 HyperOS 4 系统界面生效",
+        C.KEY_HIDE_SYSTEM_RECENTS_CLEAR, C.DEFAULT_HIDE_SYSTEM_RECENTS_CLEAR)
     bool("显示当前应用名称", "手势选择过程中显示应用名称", C.KEY_SHOW_SELECTED_APP_NAME, C.DEFAULT_SHOW_SELECTED_APP_NAME)
     bool("更多应用增强面板", "使用网格、字母索引和颜色筛选。关闭后使用搜索列表。", C.KEY_MORE_APPS_ENHANCED, C.DEFAULT_MORE_APPS_ENHANCED)
     bool("强制圆形图标", "将目标图标裁切为圆形", C.KEY_FORCE_CIRCULAR_ICONS, C.DEFAULT_FORCE_CIRCULAR_ICONS)
@@ -325,7 +297,7 @@ internal fun gestureSettingEntries(
     bool("竖屏底角手势", "启用竖屏底部触发", C.KEY_BOTTOM_PORTRAIT_ENABLED, C.DEFAULT_BOTTOM_PORTRAIT_ENABLED)
     bool("横屏底角手势", "启用横屏底部触发", C.KEY_BOTTOM_LANDSCAPE_ENABLED, C.DEFAULT_BOTTOM_LANDSCAPE_ENABLED)
     bool("竖屏二段蜂巢", "底角扇形外继续上滑打开蜂巢", C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED, C.DEFAULT_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED)
-    bool("横屏二段蜂巢", "底角扇形外继续上滑打开蜂巢", C.KEY_BOTTOM_LANDSCAPE_SECOND_STAGE_ENABLED, C.DEFAULT_BOTTOM_LANDSCAPE_SECOND_STAGE_ENABLED)
+    bool("横屏二段蜂巢", "需在蜂巢布局开启横屏蜂巢，底角扇形外继续上滑打开", C.KEY_BOTTOM_LANDSCAPE_SECOND_STAGE_ENABLED, C.DEFAULT_BOTTOM_LANDSCAPE_SECOND_STAGE_ENABLED)
     currentGroup = "动作与目标"
     bool("竖屏扇形全屏启动", "第一段手势启动应用", C.KEY_BOTTOM_PORTRAIT_FULLSCREEN, C.DEFAULT_BOTTOM_PORTRAIT_FULLSCREEN)
     bool("横屏扇形全屏启动", "第一段手势启动应用", C.KEY_BOTTOM_LANDSCAPE_FULLSCREEN, C.DEFAULT_BOTTOM_LANDSCAPE_FULLSCREEN)
@@ -337,10 +309,10 @@ internal fun gestureSettingEntries(
     slider("触发区距屏幕底边", C.KEY_HOT_BOTTOM_GAP_DP,
         C.MIN_HOT_BOTTOM_GAP_DP, C.MAX_HOT_BOTTOM_GAP_DP, " dp")
     slider("一段扇形距离", C.KEY_TRIGGER_PERCENT, 6, 24, "%")
-    register("bottom_corner_preview", "触发范围预览", "实时查看底角触发范围与扇形距离", MiuixIcons.Info) { _ ->
+    register("bottom_corner_preview", "触发范围预览", "实时查看底角触发范围与扇形距离", MiuixIcons.Symbol.Info.toImageVector()) { enabled ->
         BottomCornerTriggerPreview(
             visible = previewVisible,
-            enabled = previewPageActive,
+            enabled = previewPageActive && enabled,
             onStart = startPreview,
             onStop = stopPreview,
         )
@@ -442,8 +414,11 @@ private fun GestureBooleanPreference(
     default: Boolean,
     enabled: Boolean,
 ) {
-    var checked by remember(key, revision.intValue) {
-        mutableStateOf((localValues[key] as? Boolean) ?: prefs.getBoolean(key, default))
+    val pending = LocalGesturesRestartPending.current
+    revision.intValue
+    val checked = (localValues[key] as? Boolean) ?: when (key) {
+        C.KEY_BOTTOM_TRIGGER_HAPTIC -> ConfigStore.bottomTriggerHaptic(prefs)
+        else -> prefs.getBoolean(key, default)
     }
     SwitchPreference(
         title = title,
@@ -451,9 +426,8 @@ private fun GestureBooleanPreference(
         enabled = enabled,
         checked = checked,
         onCheckedChange = { value ->
-            checked = value
             localValues[key] = value
-            saveGestureBooleanSetting(context, store, key, value)
+            saveGestureBooleanSetting(context, store, key, value, pending)
         },
     )
 }
@@ -472,9 +446,10 @@ private fun GestureChooserPreference(
     values: List<Int>,
     enabled: Boolean,
 ) {
+    val pending = LocalGesturesRestartPending.current
     val stored = if (booleanValue) {
         if ((localValues[key] as? Boolean) ?: prefs.getBoolean(key, default != 0)) 1 else 0
-    } else (localValues[key] as? Int) ?: prefs.getInt(key, default)
+    } else (localValues[key] as? Int) ?: if (key == C.KEY_FAN_LAYOUT_MODE) ConfigStore.fanLayoutMode(prefs) else prefs.getInt(key, default)
     val selected = values.indexOf(stored).let { if (it < 0) 0 else it }
     OverlayDropdownPreference(
         title = title,
@@ -485,10 +460,10 @@ private fun GestureChooserPreference(
             val value = values[index]
             if (booleanValue) {
                 localValues[key] = value != 0
-                saveGestureBooleanSetting(context, store, key, value != 0)
+                saveGestureBooleanSetting(context, store, key, value != 0, pending)
             } else {
                 localValues[key] = value
-                saveGestureIntegerSetting(context, store, key, value)
+                saveGestureIntegerSetting(context, store, key, value, pending)
             }
         },
     )
@@ -510,15 +485,29 @@ private fun GestureSliderPreference(
     speedMultiplier: Boolean,
     enabled: Boolean,
 ) {
+    val pending = LocalGesturesRestartPending.current
     val currentRevision = revision.intValue
     var value by remember(key, currentRevision) {
-        mutableFloatStateOf(((localValues[key] as? Int) ?: prefs.getInt(key, gestureSettingDefault(key, min))).coerceIn(min, max).toFloat())
+        val stored = (localValues[key] as? Int) ?: when (key) {
+            C.KEY_BOTTOM_ANIMATION_SPEED -> ConfigStore.bottomAnimationSpeed(prefs)
+            else -> prefs.getInt(key, gestureSettingDefault(key, min))
+        }
+        mutableFloatStateOf(stored.coerceIn(min, max).toFloat())
     }
     DisposableEffect(key, previewValues) {
         onDispose { previewValues.remove(key) }
     }
+    val customRow = key == C.KEY_FAN_CUSTOM_INNER_COUNT || key == C.KEY_FAN_CUSTOM_MIDDLE_COUNT
+    val smart = customRow && ((localValues[C.KEY_FAN_LAYOUT_MODE] as? Int)
+        ?: ConfigStore.fanLayoutMode(prefs)) == C.FAN_LAYOUT_SMART
     SliderPreference(
         title = title,
+        summary = when {
+            smart -> "切换到自定义排数后生效"
+            key == C.KEY_HONEYCOMB_FIXED_X_PERCENT || key == C.KEY_HONEYCOMB_FIXED_Y_PERCENT ->
+                "开启跟手后，仅在无法定位触点时使用此坐标"
+            else -> null
+        },
         enabled = enabled,
         value = value,
         valueText = if (speedMultiplier) String.format(Locale.CHINA, "%.1f×", value / 100f)
@@ -531,7 +520,7 @@ private fun GestureSliderPreference(
         },
         onValueChangeFinished = {
             localValues[key] = value.toInt()
-            saveGestureIntegerSetting(context, store, key, value.toInt())
+            saveGestureIntegerSetting(context, store, key, value.toInt(), pending)
             previewValues.remove(key)
         },
     )
@@ -564,13 +553,33 @@ private fun BottomCornerTriggerPreview(
     }
 }
 
-private fun findPreviewLifecycleOwner(context: Context): LifecycleOwner? {
-    var current: Context? = context
-    while (current != null) {
-        if (current is LifecycleOwner) return current
-        current = (current as? ContextWrapper)?.baseContext
+internal fun observePreviewStops(owner: LifecycleOwner, stop: () -> Unit): () -> Unit {
+    val observer = LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) stop()
     }
-    return null
+    owner.lifecycle.addObserver(observer)
+    return {
+        owner.lifecycle.removeObserver(observer)
+        stop()
+    }
+}
+
+internal fun honeycombTargetHint(key: String, hasTargets: Boolean): String? =
+    if (!hasTargets && secondStageRequirements(key).isNotEmpty()) "请先在蜂巢布局中添加目标" else null
+
+internal fun secondStageRequirements(key: String): List<String> = when (key) {
+    C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED, C.KEY_BOTTOM_PORTRAIT_HONEYCOMB_FREEFORM -> buildList {
+        add(C.KEY_BOTTOM_PORTRAIT_ENABLED)
+        add(C.KEY_HONEYCOMB_ENABLED)
+        if (key == C.KEY_BOTTOM_PORTRAIT_HONEYCOMB_FREEFORM) add(C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED)
+    }
+    C.KEY_BOTTOM_LANDSCAPE_SECOND_STAGE_ENABLED, C.KEY_BOTTOM_LANDSCAPE_HONEYCOMB_FREEFORM -> buildList {
+        add(C.KEY_BOTTOM_LANDSCAPE_ENABLED)
+        add(C.KEY_HONEYCOMB_ENABLED)
+        add(C.KEY_HONEYCOMB_LANDSCAPE_ENABLED)
+        if (key == C.KEY_BOTTOM_LANDSCAPE_HONEYCOMB_FREEFORM) add(C.KEY_BOTTOM_LANDSCAPE_SECOND_STAGE_ENABLED)
+    }
+    else -> emptyList()
 }
 
 @Composable
@@ -593,6 +602,7 @@ private fun GestureResetPreference(
     summary: String,
     enabled: Boolean,
 ) {
+    val pending = LocalGesturesRestartPending.current
     var showConfirmation by remember { mutableStateOf(false) }
     GestureActionPreference(title, summary, enabled) {
         showConfirmation = true
@@ -612,7 +622,7 @@ private fun GestureResetPreference(
                 showConfirmation = false
                 Toast.makeText(
                     context,
-                    "已恢复默认；系统界面（SystemUI）会在后续手势读取，无需重启。目标和快捷方式未更改。",
+                    if (pending) gestureSavedMessage(true) else "已恢复默认，目标和快捷方式未更改。",
                     Toast.LENGTH_SHORT,
                 ).show()
             })
@@ -657,7 +667,6 @@ private fun gestureSettingDefault(key: String, fallback: Int): Int = when (key) 
     C.KEY_LANDSCAPE_POSITION_Y -> C.DEFAULT_LANDSCAPE_POSITION_Y
     C.KEY_LANDSCAPE_NATIVE_SCALE_PERCENT -> C.DEFAULT_NATIVE_WINDOW_SCALE_PERCENT
     C.KEY_OUTSIDE_TAP_WINDOW_MS -> C.DEFAULT_OUTSIDE_TAP_WINDOW_MS
-    C.KEY_BOTTOM_ANIMATION_SPEED -> C.DEFAULT_BOTTOM_ANIMATION_SPEED
     C.KEY_FAN_REVEAL_AMOUNT -> C.DEFAULT_FAN_REVEAL_AMOUNT
     C.KEY_FAN_ROTATION_DEGREES -> C.DEFAULT_FAN_ROTATION_DEGREES
     C.KEY_FAN_SELECTION_SCALE_PERCENT -> C.DEFAULT_FAN_SELECTION_SCALE_PERCENT

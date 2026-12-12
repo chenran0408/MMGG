@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -39,25 +40,28 @@ import androidx.navigation3.ui.NavDisplay
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.Show
-import top.yukonga.miuix.kmp.icon.extended.Blocklist
-import top.yukonga.miuix.kmp.icon.extended.Folder
-import top.yukonga.miuix.kmp.icon.extended.Update
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.icon.symbol.Blocklist
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
+import com.hyperglass.ui.theme.HyperAppTheme
+import com.hyperglass.ui.theme.HyperThemeActivity
+import com.hyperglass.ui.theme.HyperThemeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 
-private sealed interface SettingsRoute : NavKey, java.io.Serializable {
+internal sealed interface SettingsRoute : NavKey, java.io.Serializable {
     data object Main : SettingsRoute
     data object Visibility : SettingsRoute
     data object Order : SettingsRoute
@@ -74,13 +78,19 @@ private sealed interface SettingsRoute : NavKey, java.io.Serializable {
     data object GestureTutorial : SettingsRoute
 }
 
+internal fun SettingEntry.openSearchResult(): SettingsRoute? = when {
+    isUnifiedDiagnosticsEntryId(id) -> SettingsRoute.ProblemDiagnostics
+    enabled && open != null -> { open.invoke(); null }
+    else -> SettingsRoute.Module(module, id)
+}
+
 private val settingsBackStackSaver = listSaver<SnapshotStateList<NavKey>, SettingsRoute>(
     save = { stack -> stack.filterIsInstance<SettingsRoute>() },
     restore = { routes -> mutableStateListOf<NavKey>().apply { addAll(routes) } },
 )
 
 @Composable
-fun DragShareSettingsApp(context: Context, openGestures: Boolean = false) {
+fun DragShareSettingsApp(context: Context, theme: HyperThemeState, openGestures: Boolean = false) {
     var settings by remember { mutableStateOf(DragShareSettings.readLocal(context)) }
     val backStack = rememberSaveable(saver = settingsBackStackSaver) { mutableStateListOf<NavKey>(SettingsRoute.Main).apply {
         if (openGestures) add(SettingsRoute.Module(SettingModule.GESTURES))
@@ -89,23 +99,20 @@ fun DragShareSettingsApp(context: Context, openGestures: Boolean = false) {
     val settingsScrollPositions = rememberSaveable(saver = SettingsScrollPositionStore.Saver) {
         SettingsScrollPositionStore()
     }
-    val mainListState = rememberLazyListState()
-    val mainTopAppBarState = rememberTopAppBarState()
-    val dark = settings.isDarkThemeInComposition()
-    val themeController = remember(dark) {
-        ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
-    }
+    val currentTheme = rememberUpdatedState(theme)
 
     val persist: (DragShareSettingsMutation) -> DragShareSettings = { mutation ->
         val next = updateDragShareSettingsWithNotice(context, settings, mutation)
         settings = next
         next
     }
-    MiuixTheme(controller = themeController) {
+    HyperAppTheme(theme) {
+        val dark = when (theme.mode) {
+            ColorSchemeMode.Dark, ColorSchemeMode.MonetDark -> true
+            ColorSchemeMode.Light, ColorSchemeMode.MonetLight -> false
+            else -> androidx.compose.foundation.isSystemInDarkTheme()
+        }
         var runtimeAction by rememberSaveable { mutableStateOf<RuntimeAction?>(null) }
-        var searchQuery by rememberSaveable { mutableStateOf("") }
-        val searchListState = rememberLazyListState()
-        val searchScope = rememberCoroutineScope()
         val openTargets: (String) -> Unit = { group ->
             backStack.add(when (group) {
                 "bottom" -> SettingsRoute.BottomTargets
@@ -120,7 +127,7 @@ fun DragShareSettingsApp(context: Context, openGestures: Boolean = false) {
             com.leaf.hyperdragshare.gestures.config.ConfigContract.KEY_ENABLED,
             com.leaf.hyperdragshare.gestures.config.ConfigContract.DEFAULT_ENABLED,
         )
-        val (featureEntries, featureFlags, portalRestartPending) = hookFeatureSettingEntries(
+        val (featureEntries, featureFlags, portalRestartPending, gesturesRestartPending) = hookFeatureSettingEntries(
             context, legacyGestureEnabled,
             onApply = { runtimeAction = RuntimeAction.Android },
         )
@@ -146,27 +153,20 @@ fun DragShareSettingsApp(context: Context, openGestures: Boolean = false) {
         )).sortedWith(
             compareBy({ it.module.ordinal }, { it.module.groups.indexOf(it.group) }))
         val currentDirectory = rememberUpdatedState(directory)
-        val currentQuery = rememberUpdatedState(searchQuery)
         val currentSettings = rememberUpdatedState(settings)
         val currentPersist = rememberUpdatedState(persist)
-        val currentDark = rememberUpdatedState(dark)
         val currentActivationMonitor = rememberUpdatedState(activationMonitor)
         val settingsEntryProvider = remember(backStack) {
             entryProvider<NavKey> {
                 entry(SettingsRoute.Main) {
                     SettingsHomePage(
                         context, currentDirectory.value,
-                        currentQuery.value, { searchQuery = it; searchScope.launch { searchListState.scrollToItem(0) } }, mainListState, searchListState,
-                        mainTopAppBarState,
+                        currentTheme.value,
                         isCurrent = backStack.lastOrNull() == SettingsRoute.Main,
                         activation = currentActivationMonitor.value,
                         onOpenDiagnostics = { backStack.add(SettingsRoute.Diagnostics) },
                         onOpenModule = { backStack.add(SettingsRoute.Module(it)) },
-                        onOpenResult = { entry ->
-                            if (isUnifiedDiagnosticsEntryId(entry.id)) backStack.add(SettingsRoute.ProblemDiagnostics)
-                            else if (entry.enabled && entry.open != null) entry.open.invoke()
-                            else backStack.add(SettingsRoute.Module(entry.module, entry.id))
-                        },
+                        onOpenResult = { entry -> entry.openSearchResult()?.let { backStack.add(it) } },
                     )
                 }
                 entry<SettingsRoute.Module> { route ->
@@ -228,14 +228,12 @@ fun DragShareSettingsApp(context: Context, openGestures: Boolean = false) {
                 entry(SettingsRoute.About) {
                     DragShareAboutPage(
                         context = context,
-                        dark = currentDark.value,
                         onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
                         onOpenLicenses = { backStack.add(SettingsRoute.Licenses) },
                     )
                 }
                 entry(SettingsRoute.Licenses) {
                     DragShareOpenSourceLicensePage(
-                        dark = currentDark.value,
                         onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
                     )
                 }
@@ -249,8 +247,6 @@ fun DragShareSettingsApp(context: Context, openGestures: Boolean = false) {
                         context = context,
                         monitor = currentActivationMonitor.value,
                         onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        onReloadApps = { runtimeAction = RuntimeAction.ReloadApps },
-                        onApplyPortalChange = { runtimeAction = RuntimeAction.Android },
                         onOpenProblemDiagnostics = { backStack.add(SettingsRoute.ProblemDiagnostics) },
                     )
                 }
@@ -276,18 +272,20 @@ fun DragShareSettingsApp(context: Context, openGestures: Boolean = false) {
         )
 
         SyncSystemBars(dark)
-        NavDisplay(
-            entries = entries,
-            modifier = Modifier.fillMaxSize(),
-            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-        )
+        CompositionLocalProvider(LocalGesturesRestartPending provides gesturesRestartPending) {
+            NavDisplay(
+                entries = entries,
+                modifier = Modifier.fillMaxSize(),
+                onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+            )
+        }
         RuntimeActionDialog(context, runtimeAction, onDismiss = { runtimeAction = null },
             onAppReloaded = activationMonitor.refresh)
     }
 }
 
 @Composable
-private fun portalSettingEntries(
+internal fun portalSettingEntries(
     context: Context,
     settings: DragShareSettings,
     overlayGranted: Boolean,
@@ -437,7 +435,7 @@ private fun portalSettingEntries(
         )
     }
     row("drag.twoFingerLongPressTimeout", "双指分词确认时间", SettingModule.PORTAL, "触发与识别",
-        summary = "从第二指按下开始计时",
+        summary = "开启按压触发后生效。从第二指按下开始计时",
         keywords = "双指 长按 时间 毫秒 分词 大爆炸 触发 拖拽 单指 第二指",
     ) { title, summary, enabled ->
         SliderPreference(
@@ -460,7 +458,7 @@ private fun portalSettingEntries(
     val openStash = { StashOverlayPanel.show(context); Unit }
     navigationRow("stash.open", "打开侧边中转站", SettingModule.PORTAL, "中转站",
         summary = "临时收集图文，按住内容拖出",
-        icon = MiuixIcons.Folder, onClick = openStash,
+        icon = MiuixIcons.Symbol.Folder.toImageVector(), onClick = openStash,
     )
     RuntimeAction.entries.forEach { action ->
         val common = action == RuntimeAction.ReloadApps
@@ -581,7 +579,7 @@ private fun portalSettingEntries(
 
     navigationRow("avoid.blacklist", "应用黑名单", SettingModule.PORTAL, "应用避让",
         summary = "自动取词和 Hyper 手势共用此名单；桌面、输入法的内置排除只影响取词",
-        keywords = "黑名单 取词 手势 排除", icon = MiuixIcons.Blocklist,
+        keywords = "黑名单 取词 手势 排除", icon = MiuixIcons.Symbol.Blocklist.toImageVector(),
         onClick = onOpenBlacklist,
     )
 
@@ -679,13 +677,13 @@ private fun portalSettingEntries(
     navigationRow("drag.targets", "拖拽分享目标", SettingModule.PORTAL, "拖拽分享",
         summary = "按应用分别控制每个分享入口",
         keywords = "分享目标 应用 显示 隐藏 菜单可见性",
-        icon = MiuixIcons.Show, onClick = onOpenVisibility,
+        icon = MiuixIcons.Symbol.Show.toImageVector(), onClick = onOpenVisibility,
     )
 
     navigationRow("drag.order", "拖拽分享目标排序", SettingModule.PORTAL, "拖拽分享",
         summary = "拖动应用条目调整显示顺序",
         keywords = "分享目标 应用 排序 菜单排序",
-        icon = MiuixIcons.Sort, onClick = onOpenOrder,
+        icon = MiuixIcons.Symbol.Sort1.toImageVector(), onClick = onOpenOrder,
     )
 
     row("stash.storage", "图片暂存", SettingModule.PORTAL, "中转站",
@@ -820,6 +818,15 @@ private fun portalSettingEntries(
         )
     }
 
+    val modernEnabled = dragSharingEnabled && settings.uiStyle == DragShareSettings.STYLE_MODERN
+    row("drag.modern.nativeGlass", "优先使用原生柔光玻璃", SettingModule.PORTAL, "拖拽菜单外观",
+        summary = "关闭或材质不可用时使用普通窗口模糊，系统不支持模糊时使用纯色",
+        enabled = modernEnabled, prerequisite = dragSharingPrerequisite ?: "选择现代拖拽样式后可调整",
+    ) { title, summary, enabled ->
+        SwitchPreference(title = title, summary = summary, enabled = enabled,
+            checked = settings.modernNativeGlassEnabled,
+            onCheckedChange = { value -> persist { _ -> setModernNativeGlassEnabled(value) } })
+    }
     row("drag.modern.blur", "模糊半径", SettingModule.PORTAL, "拖拽菜单外观",
         keywords = "现代 柔光 玻璃 背景 模糊",
         enabled = dragSharingEnabled && settings.uiStyle == DragShareSettings.STYLE_MODERN,
@@ -846,12 +853,14 @@ private fun portalSettingEntries(
     }
 
     row("drag.modern.opacity", "底板不透明度", SettingModule.PORTAL, "拖拽菜单外观",
+        summary = if (modernBlurRadius.roundToInt() == 0) "模糊半径为 0，当前使用纯色底板" else "系统支持窗口模糊时生效",
         keywords = "现代 柔光 玻璃 底板 透明 不透明度",
-        enabled = dragSharingEnabled && settings.uiStyle == DragShareSettings.STYLE_MODERN,
-        prerequisite = dragSharingPrerequisite ?: "选择现代拖拽样式后可调整",
+        enabled = modernEnabled && modernBlurRadius.roundToInt() > 0,
+        prerequisite = if (modernEnabled) null else dragSharingPrerequisite ?: "选择现代拖拽样式后可调整",
     ) { title, summary, enabled ->
         SliderPreference(
             title = title,
+            summary = summary,
             value = modernGlassOpacity,
             valueText = "${modernGlassOpacity.roundToInt()}%",
             valueRange = DragShareSettings.MIN_MODERN_GLASS_OPACITY_PERCENT.toFloat()
@@ -930,9 +939,9 @@ private fun portalSettingEntries(
         )
     }
 
-    row("drag.scrollEdge", "边缘触发距离", SettingModule.PORTAL, "拖拽触摸与滚动",
-        summary = "手指靠近屏幕左右边缘时开始滚动",
-        keywords = "边缘 滚动 触发 距离",
+    row("drag.scrollEdge", "菜单边缘滚动范围", SettingModule.PORTAL, "拖拽触摸与滚动",
+        summary = "靠近当前菜单两端时滚动（横屏左右、竖屏上下），每端最多约占菜单长度的一半。呼出距离下限为 72 dp，圆形菜单为 76 dp。",
+        keywords = "边缘触发距离 滚动",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
         SliderPreference(
@@ -1049,15 +1058,26 @@ private fun portalSettingEntries(
         )
     }
 
-    row("launcher.icon", "桌面显示应用图标", SettingModule.GENERAL, "主题与显示",
+    val activityContext = androidx.compose.ui.platform.LocalContext.current
+    navigationRow("app.theme", "主题与外观", SettingModule.GENERAL, "主题与显示",
+        summary = "设置界面配色、液态玻璃与流光背景", keywords = "浅色 深色 系统 莫奈 强调色",
+        onClick = {
+            val intent = HyperThemeActivity.intent(activityContext)
+            if (activityContext !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activityContext.startActivity(intent)
+        },
+    )
+
+    row("launcher.icon", "隐藏桌面图标", SettingModule.GENERAL, "主题与显示",
         summary = stringResource(R.string.launcher_icon_summary),
         keywords = "桌面 图标 隐藏",
     ) { title, summary, enabled ->
         SwitchPreference(
             title = title,
             summary = summary,
-            checked = launcherIconEnabled,
-            onCheckedChange = { enabled ->
+            checked = !launcherIconEnabled,
+            onCheckedChange = { hidden ->
+                val enabled = !hidden
                 if (LauncherIconSettings.setEnabled(context, enabled)) {
                     launcherIconEnabled = enabled
                     Toast.makeText(
@@ -1081,8 +1101,8 @@ private fun portalSettingEntries(
         )
     }
 
-    row("theme", "主题", SettingModule.GENERAL, "主题与显示",
-        summary = "设置与所有悬浮面板共用",
+    row("theme", "悬浮面板主题", SettingModule.GENERAL, "主题与显示",
+        summary = "仅影响悬浮面板",
         keywords = "深色 暗色 浅色 跟随系统",
     ) { title, summary, enabled ->
         OverlayDropdownPreference(
@@ -1180,7 +1200,7 @@ private fun portalSettingEntries(
 
     row("app.update", "检查更新", SettingModule.GENERAL, "关于",
         summary = "查看正式版更新说明，下载并安装新版本",
-        keywords = "更新 版本 升级 下载 安装 release", icon = MiuixIcons.Update,
+        keywords = "更新 版本 升级 下载 安装 release", icon = MiuixIcons.Symbol.Update.toImageVector(),
     ) { title, _, enabled -> AppUpdatePreference(title = title, enabled = enabled) }
     navigationRow("about", "关于 MMGG", SettingModule.GENERAL, "关于",
         summary = "版本 ${BuildConfig.VERSION_NAME}",

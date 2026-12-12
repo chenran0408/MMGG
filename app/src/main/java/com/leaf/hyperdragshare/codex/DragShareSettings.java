@@ -137,6 +137,7 @@ public final class DragShareSettings {
     private static final String KEY_SIMPLE_MENU_EDGE_DISTANCE = "simple_menu_edge_distance_dp";
     private static final String KEY_ICON_OPACITY = "icon_opacity_percent";
     private static final String KEY_MODERN_BLUR_RADIUS = "modern_blur_radius_dp";
+    private static final String KEY_MODERN_NATIVE_GLASS = "modern_native_glass_enabled";
     private static final String KEY_MODERN_GLASS_OPACITY = "modern_glass_opacity_percent";
     private static final String KEY_CLOSE_MENU_WHEN_POINTER_LEAVES = "close_menu_when_pointer_leaves";
     private static final String KEY_HIDDEN_TARGETS = "hidden_targets";
@@ -172,6 +173,7 @@ public final class DragShareSettings {
     public final int simpleMenuEdgeDistanceDp;
     public final int iconOpacityPercent;
     public final int modernBlurRadiusDp;
+    public final boolean modernNativeGlassEnabled;
     public final int modernGlassOpacityPercent;
     public final boolean closeMenuWhenPointerLeaves;
     public final Set<String> hiddenTargetKeys;
@@ -650,7 +652,7 @@ public final class DragShareSettings {
             Set<String> manualGamePackages) {
         this(colorMode, uiStyle, edgeTriggerDp, scrollSpeedDpPerSecond, blockBackgroundScroll, textSharingEnabled, imageSharingEnabled, simpleMenuPosition, simpleMenuOpacityPercent, simpleMenuCornerRadiusDp, simpleMenuEdgeDistanceDp, iconOpacityPercent, closeMenuWhenPointerLeaves, hiddenTargetKeys, targetOrder, contentCaptureMode, accessibilityLandscapeRecognitionEnabled, accessibilityBlacklistedPackages, accessibilityLongPressTimeoutMillis, accessibilityRecognitionSensitivityPercent, modernBlurRadiusDp, modernGlassOpacityPercent, logLevel, logDestination, pauseAutomaticInGames, manualGamePackages,
                 DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
-                DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE);
+                DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE, true);
     }
 
     public DragShareSettings(
@@ -681,7 +683,9 @@ public final class DragShareSettings {
             boolean pauseAutomaticInGames,
             Set<String> manualGamePackages,
             int twoFingerLongPressTimeoutMillis,
-            boolean disableSingleFingerInLandscape) {
+            boolean disableSingleFingerInLandscape,
+            boolean modernNativeGlassEnabled) {
+        this.modernNativeGlassEnabled = modernNativeGlassEnabled;
         this.colorMode = colorMode == COLOR_DARK || colorMode == COLOR_SYSTEM
                 ? colorMode : COLOR_LIGHT;
         this.contentCaptureMode = normalizeContentCaptureMode(contentCaptureMode);
@@ -779,6 +783,7 @@ public final class DragShareSettings {
         private int simpleMenuEdgeDistanceDp;
         private int iconOpacityPercent;
         private int modernBlurRadiusDp;
+        private boolean modernNativeGlassEnabled;
         private int modernGlassOpacityPercent;
         private boolean closeMenuWhenPointerLeaves;
         private Set<String> hiddenTargetKeys;
@@ -809,6 +814,7 @@ public final class DragShareSettings {
             simpleMenuEdgeDistanceDp = source.simpleMenuEdgeDistanceDp;
             iconOpacityPercent = source.iconOpacityPercent;
             modernBlurRadiusDp = source.modernBlurRadiusDp;
+            modernNativeGlassEnabled = source.modernNativeGlassEnabled;
             modernGlassOpacityPercent = source.modernGlassOpacityPercent;
             closeMenuWhenPointerLeaves = source.closeMenuWhenPointerLeaves;
             hiddenTargetKeys = copySet(source.hiddenTargetKeys);
@@ -897,6 +903,11 @@ public final class DragShareSettings {
 
         public Builder setIconOpacityPercent(int value) {
             iconOpacityPercent = value;
+            return this;
+        }
+
+        public Builder setModernNativeGlassEnabled(boolean value) {
+            modernNativeGlassEnabled = value;
             return this;
         }
 
@@ -1004,7 +1015,7 @@ public final class DragShareSettings {
                     pauseAutomaticInGames,
                     manualGamePackages,
                     twoFingerLongPressTimeoutMillis,
-                    disableSingleFingerInLandscape);
+                    disableSingleFingerInLandscape, modernNativeGlassEnabled);
         }
     }
 
@@ -1110,7 +1121,8 @@ public final class DragShareSettings {
                 preferences.getInt(KEY_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
                         DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS),
                 preferences.getBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
-                        DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE));
+                        DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE),
+                preferences.getBoolean(KEY_MODERN_NATIVE_GLASS, true));
     }
 
     /** Export-only switch; not part of the provider settings bundle or hooked processes. */
@@ -1147,6 +1159,7 @@ public final class DragShareSettings {
                 .putInt(KEY_SIMPLE_MENU_EDGE_DISTANCE, simpleMenuEdgeDistanceDp)
                 .putInt(KEY_ICON_OPACITY, iconOpacityPercent)
                 .putInt(KEY_MODERN_BLUR_RADIUS, modernBlurRadiusDp)
+                .putBoolean(KEY_MODERN_NATIVE_GLASS, modernNativeGlassEnabled)
                 .putInt(KEY_MODERN_GLASS_OPACITY, modernGlassOpacityPercent)
                 .putBoolean(
                         KEY_CLOSE_MENU_WHEN_POINTER_LEAVES,
@@ -1221,6 +1234,7 @@ public final class DragShareSettings {
         result.putInt(KEY_SIMPLE_MENU_EDGE_DISTANCE, simpleMenuEdgeDistanceDp);
         result.putInt(KEY_ICON_OPACITY, iconOpacityPercent);
         result.putInt(KEY_MODERN_BLUR_RADIUS, modernBlurRadiusDp);
+        result.putBoolean(KEY_MODERN_NATIVE_GLASS, modernNativeGlassEnabled);
         result.putInt(KEY_MODERN_GLASS_OPACITY, modernGlassOpacityPercent);
         result.putBoolean(KEY_CLOSE_MENU_WHEN_POINTER_LEAVES, closeMenuWhenPointerLeaves);
         result.putStringArrayList(KEY_HIDDEN_TARGETS, new ArrayList<>(hiddenTargetKeys));
@@ -1328,7 +1342,8 @@ public final class DragShareSettings {
                 bundle.getInt(KEY_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
                         DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS),
                 bundle.getBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
-                        DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE));
+                        DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE),
+                bundle.getBoolean(KEY_MODERN_NATIVE_GLASS, true));
     }
 
     public boolean isDarkTheme(Context context) {

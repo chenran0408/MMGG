@@ -71,7 +71,6 @@ final class ModernOverlayWindow {
         window.setDimAmount(0f);
         window.setWindowAnimations(0);
         window.setAttributes(layoutParams);
-        window.setBackgroundBlurRadius(this.blurRadiusPx);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.getDecorView().setForceDarkAllowed(false);
         }
@@ -243,7 +242,7 @@ final class ModernOverlayWindow {
         }
         Window window = dialog.getWindow();
         if (window != null) {
-            window.setBackgroundBlurRadius(nativeGlassEnabled ? 0 : blurRadiusPx);
+            window.setBackgroundBlurRadius(nativeBackdropBlurEnabled && !nativeGlassEnabled ? blurRadiusPx : 0);
         }
     }
 

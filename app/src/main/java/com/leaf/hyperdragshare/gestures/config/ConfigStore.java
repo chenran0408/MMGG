@@ -32,14 +32,12 @@ public final class ConfigStore {
     private final Context context;
     private final SharedPreferences preferences;
     private final Handler uiHandler;
-    private final HashMap<String, Object> pendingWrites = new HashMap<>();
-    private final Runnable flushPendingWrites;
+    private final Runnable notifyHost = this::notifyChanged;
 
     public ConfigStore(Context context) {
         this.context = context.getApplicationContext();
         preferences = this.context.getSharedPreferences(ConfigContract.PREFS, Context.MODE_PRIVATE);
         uiHandler = new Handler(Looper.getMainLooper());
-        flushPendingWrites = this::flushPendingWritesNow;
         seedDefaultsIfNeeded(this.context, preferences);
         migrateOutsideOptInIfNeeded(preferences);
         migrateUnifiedActionsIfNeeded(preferences);
@@ -53,23 +51,23 @@ public final class ConfigStore {
         ensureHoneycombPositions(preferences);
     }
 
-    private void flushPendingWritesNow() {
-        HashMap<String, Object> snapshot;
-        synchronized (pendingWrites) {
-            if (pendingWrites.isEmpty()) return;
-            snapshot = new HashMap<>(pendingWrites);
-            pendingWrites.clear();
-        }
-        SharedPreferences.Editor editor = preferences.edit();
-        for (HashMap.Entry<String, Object> entry : snapshot.entrySet()) {
-            Object value = entry.getValue();
-            String key = entry.getKey();
-            if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
-            else if (value instanceof Integer) editor.putInt(key, (Integer) value);
-            else if (value instanceof Float) editor.putFloat(key, (Float) value);
-        }
-        editor.apply();
-        notifyChanged();
+    public static int bottomAnimationSpeed(SharedPreferences prefs) {
+        int speed = prefs.getInt(ConfigContract.KEY_BOTTOM_ANIMATION_SPEED,
+                prefs.getInt(ConfigContract.KEY_FAN_ANIMATION_SPEED, ConfigContract.DEFAULT_BOTTOM_ANIMATION_SPEED));
+        return Math.max(ConfigContract.MIN_FAN_ANIMATION_SPEED, Math.min(ConfigContract.MAX_FAN_ANIMATION_SPEED, speed));
+    }
+
+    public static boolean bottomTriggerHaptic(SharedPreferences prefs) {
+        return prefs.getBoolean(ConfigContract.KEY_BOTTOM_TRIGGER_HAPTIC,
+                prefs.getBoolean(ConfigContract.KEY_HAPTIC, ConfigContract.DEFAULT_BOTTOM_TRIGGER_HAPTIC));
+    }
+
+    public static int fanLayoutMode(SharedPreferences prefs) {
+        int fallback = prefs.contains(ConfigContract.KEY_FAN_FIXED_SEVEN_ROWS)
+                ? ConfigContract.FAN_LAYOUT_SMART : ConfigContract.DEFAULT_FAN_LAYOUT_MODE;
+        int mode = prefs.getInt(ConfigContract.KEY_FAN_LAYOUT_MODE, fallback);
+        return mode == ConfigContract.FAN_LAYOUT_FIXED_SEVEN ? ConfigContract.FAN_LAYOUT_SMART
+                : Math.max(ConfigContract.FAN_LAYOUT_SMART, Math.min(ConfigContract.FAN_LAYOUT_CUSTOM, mode));
     }
 
     public SharedPreferences preferences() {
@@ -575,23 +573,23 @@ public final class ConfigStore {
     }
 
     public void putBoolean(String key, boolean value) {
-        queueWrite(key, value);
+        preferences.edit().putBoolean(key, value).apply();
+        scheduleNotification();
     }
 
     public void putInt(String key, int value) {
-        queueWrite(key, value);
+        preferences.edit().putInt(key, value).apply();
+        scheduleNotification();
     }
 
     public void putFloat(String key, float value) {
-        queueWrite(key, value);
+        preferences.edit().putFloat(key, value).apply();
+        scheduleNotification();
     }
 
-    private void queueWrite(String key, Object value) {
-        synchronized (pendingWrites) {
-            pendingWrites.put(key, value);
-        }
-        uiHandler.removeCallbacks(flushPendingWrites);
-        uiHandler.postDelayed(flushPendingWrites, 120L);
+    private void scheduleNotification() {
+        uiHandler.removeCallbacks(notifyHost);
+        uiHandler.postDelayed(notifyHost, 120L);
     }
 
     private static boolean migrateMoreAppsTargets(SharedPreferences preferences) {
@@ -734,7 +732,6 @@ public final class ConfigStore {
 
     public void resetTuning() {
         preferences.edit()
-                .putBoolean(ConfigContract.KEY_ENABLED, ConfigContract.DEFAULT_ENABLED)
                 .putBoolean(ConfigContract.KEY_HAPTIC, ConfigContract.DEFAULT_HAPTIC)
 
                 .putBoolean(ConfigContract.KEY_FAN_SHADOW, ConfigContract.DEFAULT_FAN_SHADOW)

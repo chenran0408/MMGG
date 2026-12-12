@@ -48,7 +48,15 @@ final class NativeSidebarHooks {
     private static boolean extensionFailed;
     private static final ExecutorService ipc = Executors.newSingleThreadExecutor(r -> new Thread(r, "sidebar-stash"));
 
-    static void install(ClassLoader loader, boolean stashEnabled, long hostVersion) {
+    static void install(ClassLoader loader, long hostVersion) {
+        install(loader, true, hostVersion);
+    }
+
+    static void observeRegions(ClassLoader loader, long hostVersion) {
+        install(loader, false, hostVersion);
+    }
+
+    private static void install(ClassLoader loader, boolean stashEnabled, long hostVersion) {
         var hooks = new java.util.ArrayList<XC_MethodHook.Unhook>();
         try {
             SidebarHostContract host = SidebarHostContract.resolve(loader);

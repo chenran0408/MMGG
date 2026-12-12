@@ -4,15 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.graphics.vector.ImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.*
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.*
 import java.util.Locale
 
 internal enum class SettingModule(val title: String, val icon: ImageVector, val aliases: String = "") {
-    PORTAL("传送门与大爆炸", MiuixIcons.Layers),
-    GESTURES("手势增强", MiuixIcons.GridView),
-    FREEFORM("小窗增强", MiuixIcons.HorizontalSplit, "悬浮窗 窗口"),
-    COPY_DIRECT("复制直达", MiuixIcons.Copy),
-    GENERAL("通用设置", MiuixIcons.Settings);
+    PORTAL("传送门与大爆炸", MiuixIcons.Symbol.Layers.toImageVector()),
+    GESTURES("手势增强", MiuixIcons.Symbol.GridView.toImageVector()),
+    FREEFORM("小窗增强", MiuixIcons.Symbol.HorizontalSplit.toImageVector(), "悬浮窗 窗口"),
+    COPY_DIRECT("复制直达", MiuixIcons.Symbol.Copy.toImageVector()),
+    GENERAL("通用设置", MiuixIcons.Symbol.Settings.toImageVector());
 
     val groups: List<String> get() = when (this) {
         PORTAL -> listOf("总开关", "触发与识别", "应用避让", "分词与取用", "拖拽分享", "中转站", "拖拽菜单外观", "拖拽触摸与滚动")
@@ -65,6 +66,14 @@ internal fun entriesForGestureCategory(
     category: SettingGroupCategory,
 ): List<SettingEntry> = entries.filter { gestureCategoryFor(it)?.id == category.id }
     .sortedBy { it.id !in category.entryIds }
+
+internal fun visibleGestureEntries(entries: List<SettingEntry>, focusId: String?): List<SettingEntry> {
+    val hasEnabled = entries.any { it.enabled }
+    return entries.filter {
+        it.enabled || it.prerequisite == null || it.id == focusId ||
+            (hasEnabled && secondStageRequirements(it.id).isNotEmpty())
+    }
+}
 
 internal fun gestureFocusCategoryId(
     entries: List<SettingEntry>,
@@ -141,19 +150,19 @@ internal class SettingsScrollPositionStore(
 }
 
 internal fun settingGroupIcon(module: SettingModule, group: String): ImageVector = when {
-    group.contains("识别") || group.contains("取词") -> MiuixIcons.Scan
-    group.contains("避让") -> MiuixIcons.Blocklist
-    group.contains("分词") -> MiuixIcons.Cut
-    group.contains("外观") || group.contains("布局") || group.contains("动效") -> MiuixIcons.Background
-    group.contains("分享") -> MiuixIcons.Share
-    group.contains("中转站") -> MiuixIcons.Folder
-    group.contains("滚动") || group.contains("窗外") -> MiuixIcons.Tune
-    group.contains("目标") -> MiuixIcons.GridView
-    group.contains("主题") -> MiuixIcons.Theme
-    group.contains("权限") -> MiuixIcons.Lock
-    group.contains("日志") || group.contains("诊断") -> MiuixIcons.Report
-    group.contains("关于") -> MiuixIcons.Info
-    group.contains("底角") -> MiuixIcons.ExpandLess
+    group.contains("识别") || group.contains("取词") -> MiuixIcons.Symbol.Scan.toImageVector()
+    group.contains("避让") -> MiuixIcons.Symbol.Blocklist.toImageVector()
+    group.contains("分词") -> MiuixIcons.Symbol.Cut.toImageVector()
+    group.contains("外观") || group.contains("布局") || group.contains("动效") -> MiuixIcons.Symbol.Background.toImageVector()
+    group.contains("分享") -> MiuixIcons.Symbol.Share.toImageVector()
+    group.contains("中转站") -> MiuixIcons.Symbol.Folder.toImageVector()
+    group.contains("滚动") || group.contains("窗外") -> MiuixIcons.Symbol.Tune.toImageVector()
+    group.contains("目标") -> MiuixIcons.Symbol.GridView.toImageVector()
+    group.contains("主题") -> MiuixIcons.Symbol.Theme.toImageVector()
+    group.contains("权限") -> MiuixIcons.Symbol.Lock.toImageVector()
+    group.contains("日志") || group.contains("诊断") -> MiuixIcons.Symbol.Report.toImageVector()
+    group.contains("关于") -> MiuixIcons.Symbol.Info.toImageVector()
+    group.contains("底角") -> MiuixIcons.Symbol.ExpandLess.toImageVector()
     else -> module.icon
 }
 
@@ -210,7 +219,7 @@ internal fun unifiedDiagnosticsEntry(onOpen: () -> Unit): SettingEntry {
         group = "工具与诊断",
         summary = summary,
         keywords = "日志 报告 反馈 触控 touch probe export diagnostic compatibility",
-        icon = MiuixIcons.Report,
+        icon = MiuixIcons.Symbol.Report.toImageVector(),
         open = onOpen,
         content = { enabled ->
             top.yukonga.miuix.kmp.preference.ArrowPreference(

@@ -1,5 +1,9 @@
 package com.leaf.hyperdragshare.codex
 
+import com.hyperglass.ui.theme.LocalHyperTheme
+import com.hyperglass.ui.util.PageScaffold
+import com.hyperglass.ui.util.AppCard
+import com.hyperglass.ui.util.nextCard
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -20,7 +24,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,24 +88,22 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.AddCircle
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.ExpandLess
-import top.yukonga.miuix.kmp.icon.extended.ExpandMore
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.basic.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.hyperglass.ui.util.AppDialog
 import top.yukonga.miuix.kmp.basic.TooltipAnchorPosition
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.TooltipDefaults
@@ -121,6 +122,11 @@ internal data class GestureTargetRow(
     val icon: Bitmap?,
     val systemApp: Boolean = false,
 )
+
+internal fun selectedTargets(rows: List<GestureTargetRow>) = rows.map { it.target }
+
+private fun selectionCount(count: Int, maximum: Int) = if (count > maximum)
+    "当前已选 $count 项，仅前 $maximum 项参与展示" else "已选 $count / $maximum"
 
 private data class GestureTargetPageData(
     val rows: List<GestureTargetRow>,
@@ -148,6 +154,7 @@ fun GestureTargetsContent(
 ) {
     val appContext = remember(context) { context.applicationContext }
     val targets = remember(group) { mutableStateListOf<AppTarget>() }
+    val pending = LocalGesturesRestartPending.current
     var pageData by remember(group) { mutableStateOf<GestureTargetPageData?>(null) }
     var store by remember(group) { mutableStateOf<ConfigStore?>(null) }
     var showPicker by rememberSaveable(group) { mutableStateOf(false) }
@@ -180,147 +187,41 @@ fun GestureTargetsContent(
         targets.addAll(initial.second)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = pageTitle,
-                largeTitle = pageTitle,
-                navigationIcon = {
-                    TargetIconAction("返回", MiuixIcons.Back, onBack)
-                },
-                actions = {
-                    if (group == "honeycomb" && onEditHoneycombLayout != null) {
-                        TargetIconAction("编辑蜂巢位置", MiuixIcons.Edit, onEditHoneycombLayout)
-                    }
-                    if (pageData != null && validGroup) {
-                        TooltipBox(
-                            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                            tooltip = { PlainTooltip { Text("更多目标选项") } },
-                            state = rememberTooltipState(),
-                        ) {
-                            OverlayIconDropdownMenu(
-                                entry = moreEntry,
-                                modifier = Modifier.size(48.dp).semantics {
-                                    contentDescription = "更多目标选项"
-                                },
-                                minWidth = 48.dp,
-                                minHeight = 48.dp,
-                            ) {
-                                Icon(MiuixIcons.MoreCircle, "更多目标选项",
-                                    tint = MiuixTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
-                            }
-                        }
-                    }
-                    TargetIconAction(
-                        description = "添加应用或快捷方式",
-                        imageVector = MiuixIcons.AddCircle,
-                        enabled = pageData != null && validGroup,
-                        onClick = { showPicker = true },
-                    )
-                },
-            )
-        },
-    ) { paddingValues ->
-        Box(Modifier.fillMaxSize()) {
-            if (!validGroup) {
-                Text(
-                    text = "无法识别这组手势目标",
-                    modifier = Modifier.padding(paddingValues).padding(24.dp),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            } else if (pageData == null) {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(paddingValues),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
-            } else {
-                val data = pageData!!
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(paddingValues),
-                    contentPadding = PaddingValues(bottom = 20.dp),
+    PageScaffold(
+        title = pageTitle,
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
+        actions = {
+            if (group == "honeycomb" && onEditHoneycombLayout != null) {
+                TargetIconAction("编辑蜂巢位置", MiuixIcons.Symbol.Edit.toImageVector(), onEditHoneycombLayout)
+            }
+            if (pageData != null && validGroup) {
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                    tooltip = { PlainTooltip { Text("更多目标选项") } },
+                    state = rememberTooltipState(),
                 ) {
-                    if (group == "honeycomb" && store != null) {
-                        item(key = "honeycomb-preview") {
-                            HoneycombInlineEditor(
-                                configStore = store!!,
-                                revision = targets.toList(),
-                                modifier = Modifier.fillMaxWidth().height(400.dp),
-                            )
-                        }
+                    OverlayIconDropdownMenu(
+                        entry = moreEntry,
+                        modifier = Modifier.size(48.dp).semantics {
+                            contentDescription = "更多目标选项"
+                        },
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ) {
+                        Icon(MiuixIcons.Symbol.MoreCircle.toImageVector(), "更多目标选项",
+                            tint = MiuixTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
                     }
-                    item(key = "target-count") {
-                        SmallTitle(
-                            text = if (group == "honeycomb") "应用与快捷方式 · ${targets.size} / ${data.maximum}"
-                                else "已选 ${targets.size} / ${data.maximum} · 用“上移/下移”调整顺序",
-                        )
-                    }
-                    if (targets.isEmpty()) {
-                        item(key = "target-empty") {
-                            Text(
-                                text = "还没有手势目标",
-                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    } else {
-                        items(targets.toList(), key = { targetKey(it) }) { target ->
-                            val row = data.rows.firstOrNull { it.target == target }
-                                ?: fallbackRow(target)
-                            val index = targets.indexOf(target)
-                            Card(modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) {
-                                BasicComponent(
-                                    startAction = { TargetIcon(row, Modifier.padding(end = 12.dp)) },
-                                    endActions = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (group != "honeycomb") {
-                                                TargetIconAction(
-                                                    description = "上移 ${row.label}",
-                                                    imageVector = MiuixIcons.ExpandLess,
-                                                    enabled = index > 0,
-                                                    onClick = {
-                                                        val moved = targets.removeAt(index)
-                                                        targets.add(index - 1, moved)
-                                                        saveTargets(appContext, store, group, targets, pageData) { pageData = it }
-                                                    },
-                                                )
-                                                TargetIconAction(
-                                                    description = "下移 ${row.label}",
-                                                    imageVector = MiuixIcons.ExpandMore,
-                                                    enabled = index < targets.lastIndex,
-                                                    onClick = {
-                                                        val moved = targets.removeAt(index)
-                                                        targets.add(index + 1, moved)
-                                                        saveTargets(appContext, store, group, targets, pageData) { pageData = it }
-                                                    },
-                                                )
-                                            }
-                                            TargetIconAction(
-                                                description = "移除 ${row.label}",
-                                                imageVector = MiuixIcons.Delete,
-                                                enabled = group != "bottom" || targets.size > ConfigContract.MIN_FAN_MAX_TARGETS,
-                                                onClick = {
-                                                    targets.remove(target)
-                                                    saveTargets(appContext, store, group, targets, pageData) { pageData = it }
-                                                },
-                                            )
-                                        }
-                                    },
-                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
-                                    Text(row.label, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(row.summary, fontSize = 12.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                    item(key = "target-footer") { Spacer(Modifier.height(12.dp)) }
                 }
             }
-
+            TargetIconAction(
+                description = "添加应用或快捷方式",
+                imageVector = MiuixIcons.Symbol.AddCircle.toImageVector(),
+                enabled = pageData != null && validGroup,
+                onClick = { showPicker = true },
+            )
+        },
+        dialogs = {
             if (showPicker && validGroup && pageData != null && store != null) {
                 TargetPickerDialog(
                     context = appContext,
@@ -330,9 +231,8 @@ fun GestureTargetsContent(
                     onDismiss = { showPicker = false },
                     onApply = { selectedRows ->
                         targets.clear()
-                        val selected = selectedRows.map { it.target }.take(pageData!!.maximum)
-                        targets.addAll(selected)
-                        saveTargets(appContext, store, group, targets, pageData) { pageData = it }
+                        targets.addAll(selectedTargets(selectedRows))
+                        saveTargets(appContext, store, group, targets, pageData, pending) { pageData = it }
                         pageData = pageData?.let {
                             it.copy(rows = mergeRows(it.rows + selectedRows, targets))
                         }
@@ -341,7 +241,7 @@ fun GestureTargetsContent(
                 )
             }
 
-            OverlayDialog(
+            AppDialog(
                 show = showResetDialog,
                 title = "恢复预设目标",
                 summary = "这会用当前设备可用的预设应用替换${when (group) {
@@ -380,6 +280,99 @@ fun GestureTargetsContent(
                             }
                         },
                     )
+                }
+            }
+        },
+    ) {
+        if (!validGroup) {
+            item {
+                Text(
+                    text = "无法识别这组手势目标",
+                    modifier = Modifier.padding(24.dp),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        } else if (pageData == null) {
+            item { LoadingContent(Modifier.fillParentMaxSize()) }
+        } else {
+            val data = pageData!!
+            if (group == "honeycomb" && store != null) {
+                item(key = "honeycomb-preview") {
+                    HoneycombInlineEditor(
+                        configStore = store!!,
+                        revision = targets.toList(),
+                        modifier = Modifier.fillMaxWidth().height(400.dp),
+                    )
+                }
+            }
+            item(key = "target-count") {
+                SmallTitle(
+                    text = if (targets.size > data.maximum) selectionCount(targets.size, data.maximum)
+                        else if (group == "honeycomb") "应用与快捷方式 · ${targets.size} / ${data.maximum}"
+                        else "已选 ${targets.size} / ${data.maximum} · 用“上移/下移”调整顺序",
+                )
+            }
+            if (targets.isEmpty()) {
+                item(key = "target-empty") {
+                    Text(
+                        text = "还没有手势目标",
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            } else {
+                items(targets.toList(), key = { targetKey(it) }) { target ->
+                    val row = data.rows.firstOrNull { it.target == target }
+                        ?: fallbackRow(target)
+                    val index = targets.indexOf(target)
+                    AppCard(Modifier.nextCard()) {
+                        BasicComponent(
+                            startAction = { TargetIcon(row, Modifier.padding(end = 12.dp)) },
+                            endActions = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (group != "honeycomb") {
+                                        TargetIconAction(
+                                            description = "上移 ${row.label}",
+                                            imageVector = MiuixIcons.Symbol.ExpandLess.toImageVector(),
+                                            enabled = index > 0,
+                                            onClick = {
+                                                val moved = targets.removeAt(index)
+                                                targets.add(index - 1, moved)
+                                                saveTargets(appContext, store, group, targets, pageData, pending) { pageData = it }
+                                            },
+                                        )
+                                        TargetIconAction(
+                                            description = "下移 ${row.label}",
+                                            imageVector = MiuixIcons.Symbol.ExpandMore1.toImageVector(),
+                                            enabled = index < targets.lastIndex,
+                                            onClick = {
+                                                val moved = targets.removeAt(index)
+                                                targets.add(index + 1, moved)
+                                                saveTargets(appContext, store, group, targets, pageData, pending) { pageData = it }
+                                            },
+                                        )
+                                    }
+                                    TargetIconAction(
+                                        description = "移除 ${row.label}",
+                                        imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+                                        enabled = group != "bottom" || targets.size > ConfigContract.MIN_FAN_MAX_TARGETS,
+                                        onClick = {
+                                            targets.remove(target)
+                                            saveTargets(appContext, store, group, targets, pageData, pending) { pageData = it }
+                                        },
+                                    )
+                                }
+                            },
+                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(row.label, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(row.summary, fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
         }
@@ -477,11 +470,11 @@ private fun TargetPickerDialog(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TargetIconAction("取消", MiuixIcons.Back, onDismiss)
+                    TargetIconAction("取消", MiuixIcons.Symbol.Back.toImageVector(), onDismiss)
                     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text("选择目标", fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onBackground)
-                        Text("已选 ${selection.size} / $maximum", fontSize = 12.sp,
+                        Text(selectionCount(selection.size, maximum), fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                     TextButton(
@@ -492,7 +485,7 @@ private fun TargetPickerDialog(
                         minHeight = 48.dp,
                         onClick = {
                             onApply(selection.map { target ->
-                                pickerRows.firstOrNull { it.target == target } ?: fallbackRow(target)
+                                pickerRows.firstOrNull { it.target == target }?.copy(target = target) ?: fallbackRow(target)
                             })
                         },
                     )
@@ -509,12 +502,12 @@ private fun TargetPickerDialog(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                     leadingIcon = {
-                        Icon(MiuixIcons.Basic.Search, contentDescription = null,
+                        Icon(MiuixIcons.Symbol.Search.toImageVector(), contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(start = 12.dp, end = 8.dp).size(20.dp))
                     },
                     trailingIcon = if (query.isNotEmpty()) {
-                        { TargetIconAction("清除搜索", MiuixIcons.Close, onClick = { query = "" }) }
+                        { TargetIconAction("清除搜索", MiuixIcons.Symbol.Close1.toImageVector(), onClick = { query = "" }) }
                     } else null,
                 )
             }
@@ -850,6 +843,7 @@ private fun saveTargets(
     group: String,
     targets: List<AppTarget>,
     pageData: GestureTargetPageData?,
+    pending: Boolean,
     onDataChanged: (GestureTargetPageData?) -> Unit,
 ) {
     val configStore = store ?: return
@@ -858,7 +852,7 @@ private fun saveTargets(
         else -> configStore.setTargets(targets)
     }
     onDataChanged(pageData?.copy(rows = mergeRows(pageData.rows, targets)))
-    showGestureConfigSaved(context)
+    showGestureConfigSaved(context, pending)
 }
 
 private fun mergeRows(rows: List<GestureTargetRow>, targets: List<AppTarget>): List<GestureTargetRow> {

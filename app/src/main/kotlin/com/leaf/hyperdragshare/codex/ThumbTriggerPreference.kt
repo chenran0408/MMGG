@@ -25,7 +25,7 @@ internal fun thumbTriggerEntries(context: Context,
     var addingTile by remember { mutableStateOf(false) }
     var tileMessage by remember { mutableStateOf<String?>(null) }
     var thumb by remember { mutableStateOf(ThumbTriggerSettings.read(context)) }
-    var duration by remember(settings.accessibilityLongPressTimeoutMillis, thumb.enabled) {
+    var duration by remember(settings.accessibilityLongPressTimeoutMillis) {
         mutableFloatStateOf(settings.resolvePressConfirmationTimeoutMillis().toFloat())
     }
     var portalInjection by remember(context) { mutableStateOf(ModuleActivation.injectionStatus(context)) }
@@ -56,8 +56,7 @@ internal fun thumbTriggerEntries(context: Context,
         portalRoot == ModuleActivation.ReportedStatus.UNKNOWN -> "传送门 Root 暂时无法确认；可先保存开关，再查看运行诊断"
         else -> "单指长按进入文字或图片拖拽；双指长按打开分词与大爆炸"
     }
-    val durationEnabled = thumb.enabled
-    val durationPrerequisite = if (durationEnabled) null else "请先开启按住取词、分词与拖拽"
+    val durationSummary = "开启按压触发后生效。单指按住达到此时长后进入拖拽，双指单独计时。范围 250–3000 ms，默认 600 ms"
     val tileSummary = tileMessage ?: "从控制中心点取文字或图片"
 
     return listOf(
@@ -98,15 +97,13 @@ internal fun thumbTriggerEntries(context: Context,
             title = durationTitle,
             module = SettingModule.PORTAL,
             group = "触发与识别",
-            summary = "单指按住达到此时长后进入拖拽；双指使用独立时长。范围 250–3000 ms，默认 600 ms",
+            summary = durationSummary,
             keywords = keywords,
-            enabled = durationEnabled,
-            prerequisite = durationPrerequisite,
             content = { enabled ->
                 SliderPreference(
                     title = durationTitle,
-                    summary = "单指按住达到此时长后进入拖拽；双指使用独立时长。范围 250–3000 ms，默认 600 ms",
-                    enabled = enabled && durationEnabled,
+                    summary = durationSummary,
+                    enabled = enabled,
                     value = duration,
                     valueText = "${duration.roundToInt()} ms",
                     valueRange = DragShareSettings.MIN_ACCESSIBILITY_LONG_PRESS_TIMEOUT_MILLIS.toFloat()

@@ -6,6 +6,10 @@ import android.graphics.Canvas
 import android.view.View
 import android.view.WindowManager
 import com.leaf.hyperdragshare.codex.BottomCornerPreviewOverlay
+import com.leaf.hyperdragshare.codex.observePreviewStops
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,6 +23,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class BottomCornerPreviewOverlayTest {
+    @Test fun stopResumeLeaveAndDestroyReleaseWindowAndExclusion() {
+        val owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+        val overlay = BottomCornerPreviewOverlay(RuntimeEnvironment.getApplication(), FakeWindowOperations()) { true }
+        val baseline = registeredRectCount()
+        val leave = observePreviewStops(owner, overlay::stop)
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        assertTrue(overlay.show(data(12)))
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        assertEquals(baseline, registeredRectCount())
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        assertNull(overlay.currentPreviewData())
+        assertTrue(overlay.show(data(12)))
+        leave()
+        leave()
+        assertNull(overlay.currentPreviewData())
+        assertEquals(baseline, registeredRectCount())
+        observePreviewStops(owner, overlay::stop)
+        assertTrue(overlay.show(data(12)))
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        assertNull(overlay.currentPreviewData())
+        assertEquals(baseline, registeredRectCount())
+    }
+
     @Test
     fun showUpdatesLiveAndRepeatedStopRemovesItsTouchExclusion() {
         val context = RuntimeEnvironment.getApplication()

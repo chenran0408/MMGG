@@ -7,14 +7,15 @@ plugins {
 android {
     namespace 'com.leaf.hyperdragshare.codex'
     compileSdk 37
+    compileSdkMinor 2
     buildToolsVersion '36.0.0'
 
     defaultConfig {
         applicationId 'com.leaf.hyperdragshare.codex'
         minSdk 33
         targetSdk 34
-        versionCode 324
-        versionName '2.0.3'
+        versionCode 327
+        versionName '2.1.0'
         ndk {
             abiFilters 'arm64-v8a'
         }
@@ -141,19 +142,15 @@ android {
 dependencies {
     compileOnly 'io.github.libxposed:api:102.0.0'
     implementation 'io.github.libxposed:service:102.0.0'
-    implementation 'androidx.core:core-ktx:1.13.1'
-    implementation 'androidx.activity:activity-compose:1.13.0'
-    implementation 'androidx.compose.ui:ui:1.11.2'
-    implementation 'androidx.compose.foundation:foundation:1.11.2'
-    implementation 'androidx.compose.material:material-icons-extended:1.7.8'
+    implementation project(':hyper-ui-kit')
+    implementation 'top.yukonga.miuix.kmp:miuix-material-android:0.9.5-rc04'
+    implementation 'androidx.core:core-ktx:1.19.0'
+    implementation 'androidx.compose.material:material-icons-extended'
     implementation 'androidx.compose.material3:material3:1.4.0'
     implementation 'me.zhanghai.android.appiconloader:appiconloader:1.5.0'
     implementation 'androidx.navigation3:navigation3-runtime:1.1.4'
-    implementation 'top.yukonga.miuix.kmp:miuix-ui-android:0.9.3'
-    implementation 'top.yukonga.miuix.kmp:miuix-preference-android:0.9.3'
-    implementation 'top.yukonga.miuix.kmp:miuix-icons-android:0.9.3'
-    implementation 'top.yukonga.miuix.kmp:miuix-navigation3-ui-android:0.9.3'
-    implementation 'top.yukonga.miuix.kmp:miuix-blur-android:0.9.3'
+    implementation 'top.yukonga.miuix.kmp:miuix-icons-symbol-android:0.9.5-rc04'
+    implementation 'androidx.navigation3:navigation3-ui:1.1.4'
     implementation 'org.luckypray:dexkit:2.2.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
