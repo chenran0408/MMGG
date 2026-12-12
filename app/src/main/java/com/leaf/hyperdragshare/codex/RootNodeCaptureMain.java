@@ -64,6 +64,9 @@ public final class RootNodeCaptureMain {
             "评论", "发表评论", "点赞", "赞", "点踩", "收藏", "引用", "更多", "多选",
             "删除", "撤回", "翻译", "copy", "copylink", "reply", "forward", "comment",
             "like", "quote", "more", "delete", "translate");
+    private static final Pattern LIKE_ACTION = Pattern.compile(
+            "(?:已点赞|点赞|赞|like|liked)(?:[，,:：·]?[（(]?[0-9]+(?:[.,][0-9]+)?(?:万|w|k)?[）)]?)?"
+                    + "(?:[，,、]?(?:长按)?一键三连)?");
     private static PressWindowSnapshot pressWindow;
     private static Rect pressRegion;
     private static String pressVerificationError = "";
@@ -232,9 +235,9 @@ public final class RootNodeCaptureMain {
                 }
             }
             long started = SystemClock.uptimeMillis();
-            boolean inputMethodAtPress = pressHitsInputMethod(automation, request);
-            if (inputMethodAtPress) {
-                return new JSONObject().put("found", false).put("reason", "excluded_input_method");
+            String windowExclusion = pressWindowExclusion(automation, request);
+            if (windowExclusion != null) {
+                return new JSONObject().put("found", false).put("reason", windowExclusion);
             }
             pressWindow = null;
             pressRegion = null;
@@ -253,6 +256,7 @@ public final class RootNodeCaptureMain {
                 try {
                     if (current == null || current.getWindowId() != root.getWindowId()
                             || !java.util.Objects.equals(string(current.getPackageName()), source)) {
+                        if (RootNodeCaptureClient.rejectsPress(result.optString("reason"))) return result;
                         result = new JSONObject().put("found", false).put("reason", "window_changed");
                     }
                 } finally {
@@ -595,17 +599,50 @@ public final class RootNodeCaptureMain {
         return old.substring(0, first) + insertion + old.substring(last);
     }
 
-    private static boolean pressHitsInputMethod(UiAutomation automation, JSONObject request)
+    private static String pressWindowExclusion(UiAutomation automation, JSONObject request)
             throws org.json.JSONException {
-        if (!request.optBoolean("press_lookup", false)) return false;
+        if (!request.optBoolean("press_lookup", false)) return null;
         automation.clearCache();
         List<AccessibilityWindowInfo> windows = automation.getWindows();
         try {
-            return inputMethodAtPoint(windows, (float) request.getDouble("x"),
-                    (float) request.getDouble("y"));
+            float x = (float) request.getDouble("x"), y = (float) request.getDouble("y");
+            if (inputMethodAtPoint(windows, x, y)) return "excluded_input_method";
+            return request.optBoolean("single_finger_press", true) && systemBarAtPoint(windows, x, y)
+                    ? "excluded_window_type" : null;
         } finally {
             for (AccessibilityWindowInfo window : windows) window.recycle();
         }
+    }
+
+    static boolean systemBarAtPoint(List<AccessibilityWindowInfo> windows, float x, float y) {
+        AccessibilityWindowInfo target = null;
+        for (AccessibilityWindowInfo window : windows) {
+            if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION && window.isActive()) {
+                target = window;
+                break;
+            }
+        }
+        if (target == null) return false;
+        android.graphics.Region region = new android.graphics.Region();
+        android.graphics.Region targetRegion = new android.graphics.Region();
+        target.getRegionInScreen(targetRegion);
+        for (AccessibilityWindowInfo window : windows) {
+            if (window.getType() != AccessibilityWindowInfo.TYPE_SYSTEM
+                    || window.getDisplayId() != target.getDisplayId() || window.getLayer() <= target.getLayer()) continue;
+            String title = string(window.getTitle());
+            if (!"StatusBar".equals(title) && !"NavigationBar".equals(title)
+                    && !"NavigationBar0".equals(title)) continue;
+            window.getRegionInScreen(region);
+            if (!region.contains((int) x, (int) y) || region.equals(targetRegion)) continue;
+            AccessibilityNodeInfo root = window.getRoot();
+            if (root == null) continue;
+            try {
+                if (root.isVisibleToUser() && "com.android.systemui".equals(string(root.getPackageName()))) return true;
+            } finally {
+                root.recycle();
+            }
+        }
+        return false;
     }
 
     static boolean inputMethodAtPoint(List<AccessibilityWindowInfo> windows, float x, float y) {
@@ -700,8 +737,10 @@ public final class RootNodeCaptureMain {
             traverse(root, 0, false, pointNodes, pointPasswords, started, true, x, y);
             // Exclude before either text selection or the empty-region OCR path. A label
             // alone may describe ordinary text; the node or its parent must be a control.
-            if (pressLookup && holdControlAtPoint(pointNodes, x, y, source)) {
-                return absent.put("reason", "excluded_hold_control");
+            if (pressLookup) {
+                String rejection = pressControlRejection(request, pointNodes, pointPasswords, x, y, source);
+                if (rejection != null) return absent.put("reason", rejection);
+                absent.put("package", source);
             }
             AccessibilityCandidateSelector.Selection point = selectContent(
                     classifier, pointNodes, pointPasswords, x, y, source, true, false);
@@ -739,11 +778,110 @@ public final class RootNodeCaptureMain {
         return contentResult(selection, source, snapshots.size());
     }
 
+    static String pressControlRejection(JSONObject request, List<AccessibilityNodeSnapshot> nodes,
+                                        List<Rect> passwords, float x, float y, String source) {
+        for (Rect password : passwords) {
+            if (password.contains((int) x, (int) y)) return "excluded_password";
+        }
+        if (request.optBoolean("single_finger_press", true)) {
+            return holdControlAtPoint(nodes, x, y, source) ? "excluded_single_finger_control" : null;
+        }
+        return legacyHoldControlAtPoint(nodes, x, y, source) ? "excluded_hold_control" : null;
+    }
+
     static boolean holdControlAtPoint(List<AccessibilityNodeSnapshot> nodes, float x, float y, String source) {
+        int px = (int) x, py = (int) y;
+        // Both readers supply preorder snapshots. A preceding node at the same depth is a sibling.
+        List<AccessibilityNodeSnapshot> ancestors = new ArrayList<>();
+        for (AccessibilityNodeSnapshot node : nodes) {
+            while (!ancestors.isEmpty() && ancestors.get(ancestors.size() - 1).depth >= node.depth) {
+                ancestors.remove(ancestors.size() - 1);
+            }
+            if (node.visible && source.equals(node.packageName) && !node.password) {
+                boolean hit = node.bounds.contains(px, py);
+                String role = normalizeHoldText(node.className);
+                boolean interactive = node.clickable || node.longClickable;
+                boolean imageButton = role.endsWith("imagebutton");
+                boolean button = isActionMenuControlClass(node.className) || role.endsWith("switch")
+                        || role.endsWith("checkbox") || role.endsWith("tabview")
+                        || role.endsWith("navigationbaritemview") || role.endsWith("bottomnavigationitemview");
+                if (hit && node.enabled && (node.editable || node.rangeControl || node.setProgress
+                        || (interactive && (button && !imageButton
+                        || role.endsWith("seekbar") || role.endsWith("slider")
+                        || role.endsWith("spinner") || role.endsWith("ratingbar"))))) return true;
+                if (hit && node.enabled && interactive && isMediaSurface(role)
+                        && !hasContentDescendantAtPoint(nodes, node, px, py, source)) return true;
+
+                String text = normalizeHoldText(node.text);
+                String description = normalizeHoldText(node.contentDescription);
+                boolean voice = containsHoldLabel(text) || containsHoldLabel(description);
+                boolean speed = VIDEO_SPEED_HOLD_PROMPTS.contains(text) || VIDEO_SPEED_HOLD_PROMPTS.contains(description);
+                boolean camera = CAMERA_CAPTURE_PROMPTS.contains(text) || CAMERA_CAPTURE_PROMPTS.contains(description);
+                boolean menu = isActionMenuPrompt(text) || isActionMenuPrompt(description);
+                if (hit && (interactive || node.editable)) {
+                    if (voice && (button || node.editable
+                            || node.clickable && containsHoldLabel(description) && text.isEmpty())) return true;
+                    if ((speed && (button || VIDEO_SPEED_HOLD_PROMPTS.contains(description)
+                            || text.startsWith("长按") || text.startsWith("按住")))
+                            || (node.enabled && camera && (button || node.clickable && !role.endsWith("textview")))) {
+                        return true;
+                    }
+                    if (node.enabled && menu && button) return true;
+                }
+                if (voice || speed || camera || menu) {
+                    long labelArea = (long) node.bounds.width() * node.bounds.height();
+                    for (int i = ancestors.size() - 1; i >= 0; i--) {
+                        AccessibilityNodeSnapshot parent = ancestors.get(i);
+                        int childDepth = i == ancestors.size() - 1 ? node.depth : ancestors.get(i + 1).depth;
+                        if (parent.depth + 1 != childDepth) break;
+                        long parentArea = (long) parent.bounds.width() * parent.bounds.height();
+                        if (!parent.bounds.contains(node.bounds) || labelArea <= 0 || parentArea > labelArea * 16L) break;
+                        if (!parent.visible || !source.equals(parent.packageName) || !parent.bounds.contains(px, py)) continue;
+                        boolean parentButton = isActionMenuControlClass(parent.className);
+                        boolean parentInteractive = parent.clickable || parent.longClickable;
+                        if (voice && (parent.editable || parentInteractive && (parentButton
+                                || parent.clickable && (hit && (!HOLD_PROMPTS.contains(text) || !description.isEmpty()))))) return true;
+                        if (speed && parentInteractive && (hit || parentButton)) return true;
+                        if (node.enabled && parent.enabled && parentInteractive && parentButton && (camera || menu)) return true;
+                    }
+                }
+            }
+            ancestors.add(node);
+        }
+        return false;
+    }
+
+    private static boolean isActionMenuPrompt(String label) {
+        return ACTION_MENU_PROMPTS.contains(label) || LIKE_ACTION.matcher(label).matches();
+    }
+
+    private static boolean isMediaSurface(String role) {
+        return role.endsWith("mapview") || role.endsWith("surfaceview") || role.endsWith("textureview")
+                || role.endsWith("videoview") || role.endsWith("playerview") || role.endsWith("webview")
+                || role.endsWith("videoplayer") || role.endsWith("mediaplayer");
+    }
+
+    private static boolean hasContentDescendantAtPoint(List<AccessibilityNodeSnapshot> nodes,
+            AccessibilityNodeSnapshot parent, int x, int y, String source) {
+        boolean foundParent = false;
+        for (AccessibilityNodeSnapshot node : nodes) {
+            if (node == parent) foundParent = true;
+            else if (foundParent) {
+                if (node.depth <= parent.depth) break;
+                if (node.visible && !node.password && source.equals(node.packageName) && node.bounds.contains(x, y)
+                        && ((node.text != null && !node.text.isBlank()) || isImageDescription(node.contentDescription)
+                        || normalizeHoldText(node.className).endsWith("imageview"))
+                        && !isMediaSurface(normalizeHoldText(node.className))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean legacyHoldControlAtPoint(List<AccessibilityNodeSnapshot> nodes, float x, float y, String source) {
         for (AccessibilityNodeSnapshot label : nodes) {
             if (!label.visible || !source.equals(label.packageName)
                     || !label.bounds.contains((int) x, (int) y)) continue;
-            if (isCommonInteractiveControl(label)) return true;
+            if (isLegacyInteractiveControl(label)) return true;
             if (label.enabled && label.rangeControl) return true;
             String text = normalizeHoldText(label.text);
             String description = normalizeHoldText(label.contentDescription);
@@ -788,7 +926,7 @@ public final class RootNodeCaptureMain {
      * such as buttons, fields, switches, sliders, menus, and media surfaces.
      * Text and image nodes remain eligible so ordinary content can still be picked.
      */
-    private static boolean isCommonInteractiveControl(AccessibilityNodeSnapshot node) {
+    private static boolean isLegacyInteractiveControl(AccessibilityNodeSnapshot node) {
         if (!node.enabled || node.password || (!node.clickable && !node.longClickable)) return false;
         String className = node.className == null
                 ? "" : node.className.toLowerCase(java.util.Locale.ROOT);
@@ -924,16 +1062,17 @@ public final class RootNodeCaptureMain {
         }
         String className = string(node.getClassName());
         boolean childPointOnly = pointOnly && !"android.widget.TextView".equals(className)
-                && !node.isEditable();
+                && !node.isEditable() && !isActionMenuControlClass(className);
         boolean insideWeb = web || "android.webkit.WebView".equals(className);
         int count = node.getChildCount();
+        boolean setProgress = hasAction(node.getActionList(), AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
         nodes.add(new AccessibilityNodeSnapshot.Builder().bounds(bounds)
                 .packageName(string(node.getPackageName())).className(className)
                 .viewId(node.getViewIdResourceName()).text(string(node.getText()))
                 .contentDescription(string(node.getContentDescription()))
                 .visible(node.isVisibleToUser()).enabled(node.isEnabled()).editable(node.isEditable())
                 .clickable(node.isClickable()).longClickable(node.isLongClickable())
-                .rangeControl(isAdjustableRangeControl(node, className))
+                .rangeControl(isAdjustableRangeControl(node, className, setProgress)).setProgress(setProgress)
                 .important(node.isImportantForAccessibility()).leaf(count == 0)
                 .insideWebView(insideWeb).depth(depth).traversalOrder(nodes.size()).build());
         for (int i = 0; i < count; i++) {
@@ -947,13 +1086,12 @@ public final class RootNodeCaptureMain {
         }
     }
 
-    private static boolean isAdjustableRangeControl(AccessibilityNodeInfo node, String className) {
+    private static boolean isAdjustableRangeControl(AccessibilityNodeInfo node, String className,
+                                                    boolean canSetProgress) {
         if (!node.isVisibleToUser() || !node.isEnabled()) return false;
         AccessibilityNodeInfo.RangeInfo range = node.getRangeInfo();
         boolean hasRange = range != null;
         List<AccessibilityNodeInfo.AccessibilityAction> actions = node.getActionList();
-        boolean canSetProgress = hasAction(actions,
-                AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
         boolean canAdjustByScroll = node.isScrollable()
                 || hasAction(actions, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
                 || hasAction(actions, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);

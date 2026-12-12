@@ -5,7 +5,7 @@ import com.leaf.hyperdragshare.codex.IRootNodeCandidate;
 
 interface IRootNodeLease {
     Bundle capture(float x, float y, in String[] blocked, boolean allowText, boolean allowImages, boolean pressLookup,
-                   boolean earlyCapture,
+                   boolean earlyCapture, boolean singleFingerPress,
                    IRootNodeCandidate callback);
     Bundle insertTextAt(float x, float y, String text);
     Bundle verifyWindow(String sourcePackage, int windowId, in Bundle requestedBounds);

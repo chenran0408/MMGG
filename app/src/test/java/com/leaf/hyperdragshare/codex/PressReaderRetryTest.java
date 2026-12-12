@@ -164,7 +164,7 @@ public final class PressReaderRetryTest {
         private static IRootNodeLease newLease() {
             return new IRootNodeLease.Stub() {
                 @Override public Bundle capture(float x, float y, String[] blocked, boolean text,
-                                                boolean images, boolean press, boolean early,
+                                                boolean images, boolean press, boolean early, boolean singleFingerPress,
                                                 IRootNodeCandidate callback) { return null; }
                 @Override public Bundle verifyWindow(String source, int windowId, Bundle bounds) { return null; }
                 @Override public Bundle captureOcrRegion(String source, int windowId, Bundle bounds) { return null; }

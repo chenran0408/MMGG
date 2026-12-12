@@ -15,6 +15,24 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest = Config.NONE)
 public final class PressWindowSnapshotTest {
+    @Test public void singleFingerYieldsOnlyToVisibleSystemBarsAboveTheApp() {
+        String focus = window("focus", "com.tencent.mm/com.tencent.mm.ui.LauncherUI",
+                "BASE_APPLICATION", "[0,0][1000,2000]", true, "");
+        String status = window("status", "com.android.systemui/.StatusBar",
+                "STATUS_BAR", "[0,0][1000,40]", true, "") + "  mOwnerUid=10042 package=com.android.systemui\n";
+        String side = window("side", "com.android.systemui/.NavigationBar",
+                "NAVIGATION_BAR", "[960,0][1000,2000]", true, "") + "  mOwnerUid=10042 package=com.android.systemui\n";
+        String hidden = window("hidden", "com.android.systemui/.NavigationBar",
+                "NAVIGATION_BAR", "[0,1960][1000,2000]", false, "") + "  mOwnerUid=10042 package=com.android.systemui\n";
+        PressWindowSnapshot snapshot = PressWindowSnapshot.parse(dump(status, side, hidden, focus));
+        assertEquals("excluded_window_type", snapshot.initialPressRejection(400, 20, true));
+        assertEquals("excluded_window_type", snapshot.initialPressRejection(980, 900, true));
+        assertNull(snapshot.initialPressRejection(400, 1980, true));
+        assertNull(snapshot.initialPressRejection(400, 40, true));
+        assertNull(PressWindowSnapshot.parse(dump(focus, status)).initialPressRejection(400, 20, true));
+        assertEquals("excluded_window_type", PressWindowSnapshot.parse(currentRomChatDump())
+                .initialPressRejection(720, 3190, true));
+    }
     @Test
     public void clipsRegionAroundOccludingWindowAndFindsNearbyTextWhenTouchIsCovered() {
         PressWindowSnapshot snapshot = PressWindowSnapshot.parse(dump(

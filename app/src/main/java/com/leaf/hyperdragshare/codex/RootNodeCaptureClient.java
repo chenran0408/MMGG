@@ -28,7 +28,14 @@ import java.util.concurrent.TimeUnit;
 final class RootNodeCaptureClient {
     private static final String TAG = "DragShare/RootNodes";
     private static final long RESPONSE_TIMEOUT_MILLIS = 4500L;
-    static final String KEY_POLICY_EXCLUDED = "capture_policy_excluded";
+    static boolean rejectsPress(String reason) {
+        return reason != null && switch (reason) {
+            case "excluded_app", "excluded_input_method", "excluded_window_type",
+                    "excluded_hold_control", "excluded_single_finger_control", "outside_window",
+                    "excluded_password" -> true;
+            default -> false;
+        };
+    }
     static final String KEY_CAPTURE_REASON = "capture_rejection_reason";
 
     private RootNodeCaptureClient() {}
@@ -181,11 +188,12 @@ final class RootNodeCaptureClient {
         synchronized Bundle captureNode(float x, float y, Set<String> blockedPackages,
                                         boolean allowText, boolean allowImages, CandidateHandler handler)
                 throws IOException, InterruptedException {
-            return captureNode(x, y, blockedPackages, allowText, allowImages, false, false, handler);
+            return captureNode(x, y, blockedPackages, allowText, allowImages, false, false, false, handler);
         }
 
         synchronized Bundle captureNode(float x, float y, Set<String> blockedPackages,
                                         boolean allowText, boolean allowImages, boolean pressLookup, boolean earlyCapture,
+                                        boolean singleFingerPress,
                                         CandidateHandler handler)
                 throws IOException, InterruptedException {
             if (closed) throw new IOException("Root node process has stopped; reload the Portal scope");
@@ -207,7 +215,7 @@ final class RootNodeCaptureClient {
                         .put("density", metrics.density).put("width", expectedWidth)
                         .put("height", expectedHeight).put("blocked", new JSONArray(blockedPackages))
                         .put("early_candidate", !pressLookup).put("press_lookup", pressLookup)
-                        .put("press_early", earlyCapture)
+                        .put("press_early", earlyCapture).put("single_finger_press", singleFingerPress)
                         .put("user_id", android.os.Process.myUid() / 100000)
                         .put("allow_text", allowText)
                         .put("allow_images", allowImages);
@@ -221,14 +229,17 @@ final class RootNodeCaptureClient {
                 if (!result.getBoolean("found")) {
                     String reason = result.optString("reason", "unknown");
                     DragShareLog.i(TAG, "no content candidate reason=" + reason);
-                    if (pressLookup && "excluded_app".equals(reason)) {
-                        Bundle excluded = new Bundle();
-                        excluded.putBoolean(KEY_POLICY_EXCLUDED, true);
-                        return excluded;
-                    }
                     if (pressLookup) {
                         Bundle rejection = new Bundle();
                         rejection.putString(KEY_CAPTURE_REASON, reason);
+                        if ("no_text".equals(reason) && result.has("package")) {
+                            String checkedSource = result.getString("package");
+                            if (handler.onCandidate(checkedSource)) {
+                                rejection.putString("package", checkedSource);
+                            } else {
+                                rejection.putString(KEY_CAPTURE_REASON, "excluded_app");
+                            }
+                        }
                         return rejection;
                     }
                     return null;
@@ -239,7 +250,7 @@ final class RootNodeCaptureClient {
                 if (blockedPackages.contains(source)) {
                     if (pressLookup) {
                         Bundle excluded = new Bundle();
-                        excluded.putBoolean(KEY_POLICY_EXCLUDED, true);
+                        excluded.putString(KEY_CAPTURE_REASON, "excluded_app");
                         return excluded;
                     }
                     return null;

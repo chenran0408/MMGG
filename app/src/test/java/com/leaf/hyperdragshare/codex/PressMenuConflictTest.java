@@ -47,6 +47,10 @@ public final class PressMenuConflictTest {
         check(true, false, false, 0, true, true);
     }
 
+    @Test public void noRecordingAtConfirmationLetsTheSingleFingerClaimTouch() throws Exception {
+        check(true, false, false, 1, true, false, true);
+    }
+
     private void check(boolean confirmed, boolean twoFinger, boolean stale, int expected) throws Exception {
         check(confirmed, twoFinger, stale, expected, false);
     }
@@ -58,12 +62,18 @@ public final class PressMenuConflictTest {
 
     private void check(boolean confirmed, boolean twoFinger, boolean stale, int expected,
                        boolean candidateFirst, boolean recording) throws Exception {
+        check(confirmed, twoFinger, stale, expected, candidateFirst, recording, recording);
+    }
+
+    private void check(boolean confirmed, boolean twoFinger, boolean stale, int expected,
+                       boolean candidateFirst, boolean recording, boolean withMicSource) throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         DragShareController controller = new DragShareController(context, OverlayWindowPolicy.portal());
         PressCaptureSource source = new PressCaptureSource(context, null, controller, DragShareSettings.defaults());
         BackgroundTouchBlocker old = (BackgroundTouchBlocker) field(source, "blocker").get(source);
         old.close();
         AtomicInteger cancelled = new AtomicInteger();
+        AtomicInteger recordingReads = new AtomicInteger();
         BackgroundTouchBlocker blocker = new BackgroundTouchBlocker(context, (target, method, args) -> {
             if ("cancelCurrentTouch".equals(method)) cancelled.incrementAndGet();
             return null;
@@ -90,18 +100,20 @@ public final class PressMenuConflictTest {
             long generation = field(source, "generation").getLong(source);
             var ready = PressCaptureSource.class.getDeclaredMethod("onCaptureCandidateReady", long.class, String.class);
             ready.setAccessible(true);
-            ready.invoke(source, stale ? generation - 1 : generation, recording ? "private.chat" : null);
+            ready.invoke(source, stale ? generation - 1 : generation, withMicSource ? "private.chat" : null);
             ShadowLooper.shadowMainLooper().idle();
             ExecutorService executor = (ExecutorService) field(blocker, "background").get(blocker);
             if (candidateFirst) {
                 executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
                 assertEquals("a content node alone cannot consume the app gesture", 0, cancelled.get());
+                assertEquals(0, recordingReads.get());
                 IRootNodeLease lease = (IRootNodeLease) java.lang.reflect.Proxy.newProxyInstance(
                         IRootNodeLease.class.getClassLoader(), new Class<?>[]{IRootNodeLease.class},
                         (proxy, method, args) -> {
                             if ("asBinder".equals(method.getName())) return new Binder();
                             if ("close".equals(method.getName())) return null;
                             if ("startedMicRecording".equals(method.getName())) {
+                                recordingReads.incrementAndGet();
                                 assertEquals("private.chat", args[0]);
                                 assertEquals(now, args[1]);
                                 return recording;
@@ -117,10 +129,11 @@ public final class PressMenuConflictTest {
                 fire.invoke(source);
                 assertTrue(detector.isFired());
             }
-            if (recording) {
+            if (withMicSource) {
                 ((ExecutorService) field(source, "recordingWorker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
                 ShadowLooper.shadowMainLooper().idle();
-                assertFalse(field(source, "pointerDown").getBoolean(source));
+                assertEquals(1, recordingReads.get());
+                assertEquals(!recording, field(source, "pointerDown").getBoolean(source));
             }
             executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
             assertNull("test deliberately has no decoded image", field(source, "cached").get(source));

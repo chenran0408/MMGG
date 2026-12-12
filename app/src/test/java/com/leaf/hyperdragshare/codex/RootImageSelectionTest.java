@@ -34,6 +34,80 @@ import org.robolectric.shadows.ShadowUiAutomation;
 @Config(manifest = Config.NONE, shadows = RootImageSelectionTest.AutomationShadow.class)
 @LooperMode(LooperMode.Mode.PAUSED)
 public final class RootImageSelectionTest {
+    @Test public void genericLongClickableVoiceMessageIsReadable() {
+        assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(
+                node("android.view.View", "chat").text("按住说话").longClickable(true).build()),
+                20, 30, "chat"));
+        assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(
+                node("android.widget.Button", "chat").text("按住说话").longClickable(true)
+                        .enabled(false).build()), 20, 30, "chat"));
+    }
+
+    @Test public void automationAndNativeViewsAgreeOnEditableAndReadableNodes() throws Exception {
+        AccessibilityNodeInfo message = pressRoot("android.view.View", "按住说话");
+        message.setLongClickable(true);
+        AccessibilityNodeInfo field = pressRoot("android.view.View", null);
+        field.setEditable(true);
+        JSONObject request = new JSONObject().put("x", 30).put("y", 30)
+                .put("density", 1).put("width", 1000).put("height", 2000);
+        try {
+            assertEquals(capturePress(message).getString("text"), RootUiAgentCapture.select(request,
+                    "reader", new ArrayList<>(List.of(node("android.view.View", "reader")
+                            .text("按住说话").longClickable(true).build()))).getString("text"));
+            assertEquals(capturePress(field).getString("reason"), RootUiAgentCapture.select(request,
+                    "reader", new ArrayList<>(List.of(node("android.view.View", "reader")
+                            .editable(true).build()))).getString("reason"));
+        } finally {
+            recyclePressRoot(message);
+            recyclePressRoot(field);
+        }
+    }
+
+    @Test public void emptyEditableAndUnlabelledSwitchYieldButReadOnlyFieldsDoNot() {
+        assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(
+                node("android.view.View", "chat").editable(true).build()), 20, 30, "chat"));
+        assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(
+                node("android.widget.Switch", "chat").clickable(true).build()), 20, 30, "chat"));
+        assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(
+                node("android.widget.EditText", "chat").text("Read only").longClickable(true).build()),
+                20, 30, "chat"));
+    }
+
+    @Test public void navigationAndCompositeLikeControlsYieldWhileContentImagesAndCommentsRemainReadable() {
+        for (String role : List.of("android.widget.Button", "android.widget.CheckBox", "vendor.BottomNavigationItemView")) {
+            assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(node(role, "chat")
+                    .clickable(true).build()), 20, 30, "chat"));
+        }
+        for (String label : List.of("点赞，长按一键三连", "已点赞（128）", "赞 1.2万")) {
+            assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(node("android.widget.ImageButton", "chat")
+                    .contentDescription(label).longClickable(true).build()), 20, 30, "chat"));
+            assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(node("android.view.View", "chat")
+                    .text(label).longClickable(true).build()), 20, 30, "chat"));
+        }
+        assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(node("android.widget.ImageButton", "chat")
+                .contentDescription("图片").longClickable(true).build()), 20, 30, "chat"));
+    }
+
+    @Test public void mapAndWebSurfaceYieldOutsideTheirReadableChildren() {
+        for (String role : List.of("vendor.MapView", "android.webkit.WebView", "vendor.PlayerView")) {
+            AccessibilityNodeSnapshot surface = node(role, "chat").clickable(true).leaf(false).build();
+            AccessibilityNodeSnapshot text = node("android.view.View", "chat")
+                    .bounds(new Rect(20, 20, 200, 100)).text("地址或网页正文").depth(1).longClickable(true).build();
+            assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(surface, text), 30, 30, "chat"));
+            assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(surface, text), 250, 150, "chat"));
+        }
+    }
+
+    @Test public void nestedVoiceControlOwnsItsPaddingButOverlappingSiblingCannotBorrowItsLabel() {
+        AccessibilityNodeSnapshot button = node("android.widget.ImageButton", "chat")
+                .longClickable(true).leaf(false).build();
+        AccessibilityNodeSnapshot wrapper = node("android.view.ViewGroup", "chat").depth(1).leaf(false).build();
+        AccessibilityNodeSnapshot label = node("android.widget.TextView", "chat").depth(2)
+                .bounds(new Rect(40, 40, 160, 85)).text("按住说话").build();
+        assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(button, wrapper, label), 30, 30, "chat"));
+        assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(button,
+                node("android.view.ViewGroup", "chat").leaf(false).build(), wrapper, label), 50, 50, "chat"));
+    }
     private final AccessibilityNodeClassifier classifier = new AccessibilityNodeClassifier(1f, 1080, 2400);
 
     @Test public void singleRecordingLabelOnControlBlocksAutomaticPress() {
@@ -63,7 +137,7 @@ public final class RootImageSelectionTest {
         assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(description), 30, 30, "reader"));
         AccessibilityNodeSnapshot empty = node("android.widget.Button", "reader")
                 .text(null).contentDescription(null).clickable(true).build();
-        assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(empty), 30, 30, "reader"));
+        assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(empty), 30, 30, "reader"));
     }
 
     @Test public void combinedVoicePromptOnEditableInputIsExcluded() {
@@ -197,7 +271,7 @@ public final class RootImageSelectionTest {
         try {
             JSONObject result = capturePress(forwardButton);
             assertFalse(result.getBoolean("found"));
-            assertEquals("excluded_hold_control", result.getString("reason"));
+            assertEquals("excluded_single_finger_control", result.getString("reason"));
         } finally { recyclePressRoot(forwardButton); }
 
         AccessibilityNodeInfo message = pressRoot("android.widget.TextView", "我会把这条内容转发给朋友。普通消息正文。");
@@ -216,7 +290,7 @@ public final class RootImageSelectionTest {
             control.setEnabled(false);
             try {
                 JSONObject result = capturePress(control);
-                assertEquals(prompt, "excluded_hold_control", result.optString("reason"));
+                assertEquals(prompt, "excluded_single_finger_control", result.optString("reason"));
                 assertFalse(result.getBoolean("found"));
             } finally { recyclePressRoot(control); }
         }
@@ -346,16 +420,14 @@ public final class RootImageSelectionTest {
         try {
             JSONObject result = capturePress(range);
             assertFalse(result.getBoolean("found"));
-            assertEquals("excluded_hold_control", result.getString("reason"));
+            assertEquals("excluded_single_finger_control", result.getString("reason"));
         } finally { recyclePressRoot(range); }
 
         AccessibilityNodeInfo progressAction = pressRoot("android.view.View", null);
-        progressAction.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
-                AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, 100f, 35f));
         progressAction.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
         try {
             JSONObject result = capturePress(progressAction);
-            assertEquals("excluded_hold_control", result.getString("reason"));
+            assertEquals("excluded_single_finger_control", result.getString("reason"));
         } finally { recyclePressRoot(progressAction); }
     }
 
@@ -368,7 +440,7 @@ public final class RootImageSelectionTest {
             assertTrue(result.getBoolean("found"));
             assertEquals("text", result.getString("kind"));
             assertFalse("read-only progress metadata is not hold-control avoidance",
-                    "excluded_hold_control".equals(result.optString("reason")));
+                    "excluded_single_finger_control".equals(result.optString("reason")));
         } finally { recyclePressRoot(readOnlyProgress); }
 
         AccessibilityNodeInfo disabledSlider = pressRoot("android.widget.SeekBar", null);
@@ -380,7 +452,7 @@ public final class RootImageSelectionTest {
             JSONObject result = capturePress(disabledSlider);
             assertFalse(result.getBoolean("found"));
             assertFalse("disabled controls do not enter hold-control avoidance",
-                    "excluded_hold_control".equals(result.optString("reason")));
+                    "excluded_single_finger_control".equals(result.optString("reason")));
         } finally { recyclePressRoot(disabledSlider); }
     }
 
@@ -389,14 +461,14 @@ public final class RootImageSelectionTest {
         seekBar.setClickable(true);
         try {
             JSONObject result = capturePress(seekBar);
-            assertEquals("excluded_hold_control", result.getString("reason"));
+            assertEquals("excluded_single_finger_control", result.getString("reason"));
         } finally { recyclePressRoot(seekBar); }
 
         AccessibilityNodeInfo camera = pressRoot("android.widget.Button", "拍摄");
         camera.setClickable(true);
         try {
             JSONObject result = capturePress(camera);
-            assertEquals("excluded_hold_control", result.getString("reason"));
+            assertEquals("excluded_single_finger_control", result.getString("reason"));
         } finally { recyclePressRoot(camera); }
 
         AccessibilityNodeInfo disabledCamera = pressRoot("android.widget.Button", "拍摄");
@@ -407,7 +479,7 @@ public final class RootImageSelectionTest {
             assertTrue(result.getBoolean("found"));
             assertEquals("text", result.getString("kind"));
             assertFalse("disabled camera controls are not hold-control exclusions",
-                    "excluded_hold_control".equals(result.optString("reason")));
+                    "excluded_single_finger_control".equals(result.optString("reason")));
         } finally { recyclePressRoot(disabledCamera); }
 
         AccessibilityNodeInfo prose = pressRoot("android.widget.TextView", "这段视频拍摄了日落过程，仍是普通正文。");

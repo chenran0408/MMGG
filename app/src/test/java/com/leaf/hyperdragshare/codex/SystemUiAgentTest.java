@@ -74,8 +74,22 @@ public final class SystemUiAgentTest {
 
     @Test public void nativeVoiceControlStillUsesCommonAvoidance() throws Exception {
         List<AccessibilityNodeSnapshot> parsed = nodes("<node class=\"android.widget.Button\" text=\"按住说话\" clickable=\"true\" bounds=\"[200,500][600,700]\"/>");
-        assertEquals("excluded_hold_control", RootUiAgentCapture.select(
+        assertEquals("excluded_single_finger_control", RootUiAgentCapture.select(
                 request(true, true), "com.tencent.mm", parsed).getString("reason"));
+    }
+
+    @Test public void rawEditableSemanticsAndComposeProseUseSingleFingerRules() throws Exception {
+        String bounds = " bounds=\"[200,500][600,700]\"/>";
+        List<AccessibilityNodeSnapshot> field = nodes("<node class=\"android.view.View\" editable=\"true\"" + bounds);
+        assertEquals("excluded_single_finger_control", RootUiAgentCapture.select(
+                request(true, false), "com.tencent.mm", field).getString("reason"));
+        assertEquals("no_text", RootUiAgentCapture.select(request(true, false).put("single_finger_press", false),
+                "com.tencent.mm", field).getString("reason"));
+
+        List<AccessibilityNodeSnapshot> article = nodes("<node class=\"android.view.View\" long-clickable=\"true\""
+                + " text=\"按住说话\"" + bounds);
+        assertEquals("按住说话", RootUiAgentCapture.select(request(true, false), "com.tencent.mm", article)
+                .getString("text"));
     }
 
     @Test public void unlabeledContainerCannotBecomeAnImageOrOcrRegion() throws Exception {

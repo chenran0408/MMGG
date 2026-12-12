@@ -27,7 +27,7 @@ public final class RootLeaseFailureTest {
         AtomicInteger closes = new AtomicInteger();
         IRootNodeLease lease = new IRootNodeLease.Stub() {
             @Override public Bundle capture(float x, float y, String[] blocked, boolean text, boolean images,
-                                            boolean press, boolean early, IRootNodeCandidate callback) { return null; }
+                                            boolean press, boolean early, boolean singleFingerPress, IRootNodeCandidate callback) { return null; }
             @Override public Bundle verifyWindow(String source, int windowId, Bundle bounds) { return null; }
             @Override public Bundle captureOcrRegion(String source, int windowId, Bundle bounds) { return null; }
             @Override public Bundle captureImage(String source, int windowId, Bundle bounds) { return null; }
@@ -83,9 +83,9 @@ public final class RootLeaseFailureTest {
     @Test public void policyExclusionSurvivesLeaseWithoutBecomingAnEmptyCapture() throws Exception {
         IRootNodeLease lease = new IRootNodeLease.Stub() {
             @Override public Bundle capture(float x, float y, String[] blocked, boolean text, boolean images,
-                                            boolean press, boolean early, IRootNodeCandidate callback) {
+                                            boolean press, boolean early, boolean singleFingerPress, IRootNodeCandidate callback) {
                 Bundle result = new Bundle();
-                result.putBoolean(RootNodeCaptureClient.KEY_POLICY_EXCLUDED, true);
+                result.putString(RootNodeCaptureClient.KEY_CAPTURE_REASON, "excluded_app");
                 return result;
             }
             @Override public Bundle verifyWindow(String source, int windowId, Bundle requestedBounds) {
@@ -106,9 +106,9 @@ public final class RootLeaseFailureTest {
         SharedRootNodeCapture.Connection connection = new SharedRootNodeCapture.Connection(
                 RuntimeEnvironment.getApplication(), new Binder(), 10000, lease);
         SharedRootNodeCapture.Connection.PressResult result = connection.capturePress(
-                10, 10, Set.of("test.excluded"), true, false, true, source -> true,
+                10, 10, Set.of("test.excluded"), true, false, true, true, source -> true,
                 owner -> { throw new AssertionError("Excluded content cannot claim a press"); });
-        assertTrue(result.policyExcluded);
+        assertTrue(RootNodeCaptureClient.rejectsPress(result.rejectionReason));
         org.junit.Assert.assertNull(result.content);
     }
 
@@ -125,7 +125,7 @@ public final class RootLeaseFailureTest {
             android.graphics.Rect bounds = new android.graphics.Rect(10, 10, 12, 12);
             IRootNodeLease lease = new IRootNodeLease.Stub() {
                 @Override public Bundle capture(float x, float y, String[] blocked, boolean text, boolean images,
-                                                boolean press, boolean early, IRootNodeCandidate callback) {
+                                                boolean press, boolean early, boolean singleFingerPress, IRootNodeCandidate callback) {
                     Bundle node = new Bundle();
                     node.putString("package", "test.reader");
                     node.putBoolean("image", true);
@@ -153,7 +153,7 @@ public final class RootLeaseFailureTest {
             SharedRootNodeCapture.Connection connection = new SharedRootNodeCapture.Connection(
                     RuntimeEnvironment.getApplication(), new Binder(), 10000, lease);
             try {
-                assertTrue(connection.capturePress(10, 10, Set.of(), true, true, true,
+                assertTrue(connection.capturePress(10, 10, Set.of(), true, true, true, true,
                         source -> true, owner -> announced.set(true)).content != null);
             } finally { connection.close(); bitmap.recycle(); }
         }
@@ -162,7 +162,7 @@ public final class RootLeaseFailureTest {
     private void assertFailureKind(RuntimeException failure, boolean fatal) throws InterruptedException {
         IRootNodeLease lease = new IRootNodeLease.Stub() {
             @Override public Bundle capture(float x, float y, String[] blocked, boolean text, boolean images,
-                                            boolean press, boolean early, IRootNodeCandidate callback) { throw failure; }
+                                            boolean press, boolean early, boolean singleFingerPress, IRootNodeCandidate callback) { throw failure; }
             @Override public Bundle verifyWindow(String source, int windowId, Bundle requestedBounds) {
                 return requestedBounds;
             }
@@ -181,7 +181,7 @@ public final class RootLeaseFailureTest {
         SharedRootNodeCapture.Connection connection = new SharedRootNodeCapture.Connection(
                 RuntimeEnvironment.getApplication(), new Binder(), 10000, lease);
         try {
-            connection.capturePress(10, 10, Set.of(), true, false, true, source -> true,
+            connection.capturePress(10, 10, Set.of(), true, false, true, true, source -> true,
                     owner -> { throw new AssertionError("Failed content cannot claim a press"); });
             fail("Expected a failed request");
         } catch (IOException error) {

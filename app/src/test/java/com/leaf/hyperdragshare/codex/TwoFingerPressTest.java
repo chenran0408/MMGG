@@ -4,6 +4,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.content.ContentProvider;
@@ -154,6 +155,8 @@ public final class TwoFingerPressTest {
         Handler ui = new Handler(Looper.getMainLooper());
         long downTime = SystemClock.uptimeMillis();
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             hookController.set(null, controller);
             hookPress.set(null, source);
@@ -192,9 +195,15 @@ public final class TwoFingerPressTest {
                 assertNull("Binder result must wait for the qualification queue",
                         field(source, "cached").get(source));
                 ShadowLooper.shadowMainLooper().idle();
-                assertNotNull(field(source, "cached").get(source));
+                assertNotNull(field(source, twoFinger ? "portalAwaitingControlCheck" : "cached").get(source));
             }
-            ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(600));
+            if (twoFinger) {
+                ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(120));
+                ShadowLooper.shadowMainLooper().idle();
+                worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+                ShadowLooper.shadowMainLooper().idle();
+            }
+            ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(twoFinger ? 480 : 600));
             ShadowLooper.shadowMainLooper().idle();
             drainRecordingCheck(source);
             assertEquals(!twoFinger, controller.hasPendingImagePreview());
@@ -296,6 +305,8 @@ public final class TwoFingerPressTest {
         long downTime = SystemClock.uptimeMillis();
         Handler ui = new Handler(Looper.getMainLooper());
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             BackgroundTouchBlocker original = (BackgroundTouchBlocker) field(source, "blocker").get(source);
             original.close();
@@ -318,6 +329,9 @@ public final class TwoFingerPressTest {
                         source.onContactEvent(MotionEvent.ACTION_POINTER_DOWN,
                                 20f, 30f, 40f, 50f, 2, downTime + secondFingerDelay)));
                 ShadowLooper.shadowMainLooper().idle();
+                ui.post(() -> assertTrue(source.acceptPortalContent(
+                        CapturedContent.text("landscape text", "test.source", null))));
+                ShadowLooper.shadowMainLooper().idle();
                 ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(599));
                 ShadowLooper.shadowMainLooper().idle();
                 assertNull("Two fingers must wait for their own duration", provider.bigBangRequest);
@@ -325,6 +339,8 @@ public final class TwoFingerPressTest {
             } else {
                 ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(900));
             }
+            ShadowLooper.shadowMainLooper().idle();
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
             ShadowLooper.shadowMainLooper().idle();
             PressTriggerDetector detector = (PressTriggerDetector) field(source, "detector").get(source);
             if (secondFingerDelay >= 0L) {
@@ -365,6 +381,8 @@ public final class TwoFingerPressTest {
         PressCaptureSource source = new PressCaptureSource(context, input, controller, settings);
         long downTime = SystemClock.uptimeMillis();
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime, "root");
             ShadowLooper.shadowMainLooper().idle();
@@ -409,6 +427,8 @@ public final class TwoFingerPressTest {
         Bitmap screenshot = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
         long downTime = SystemClock.uptimeMillis();
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime, "root");
             ShadowLooper.shadowMainLooper().idle();
@@ -480,6 +500,8 @@ public final class TwoFingerPressTest {
                 });
         long firstDownTime = SystemClock.uptimeMillis();
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f,
                     firstDownTime, "root");
@@ -548,6 +570,8 @@ public final class TwoFingerPressTest {
         AtomicBoolean reducedContactAccepted = new AtomicBoolean(true);
         long downTime = SystemClock.uptimeMillis();
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime, "root");
             ShadowLooper.shadowMainLooper().idle();
@@ -598,6 +622,8 @@ public final class TwoFingerPressTest {
         Bitmap image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
         long downTime = SystemClock.uptimeMillis();
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime, "root");
             ShadowLooper.shadowMainLooper().idle();
@@ -674,6 +700,8 @@ public final class TwoFingerPressTest {
         PressCaptureSource source = new PressCaptureSource(context, input, controller, settings);
         Bitmap bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             long downTime = SystemClock.uptimeMillis();
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime, "root");
@@ -688,11 +716,10 @@ public final class TwoFingerPressTest {
             ShadowLooper.shadowMainLooper().idle();
 
             assertTrue("MMGG must handle the owned early callback to prevent host fallback", handled);
-            assertTrue("early Portal payload should remain cached pending qualification",
-                    field(source, "cached").get(source) == portalImage);
+            assertSame(portalImage, field(source, "portalAwaitingControlCheck").get(source));
+            assertNull(field(source, "cached").get(source));
             assertFalse("a cached image must not open a preview before release", controller.isActive());
-            assertEquals("the qualified single-finger press owns the pipeline", downTime,
-                    field(controller, "pressPipelineDownTime").getLong(controller));
+            assertEquals(-1L, field(controller, "pressPipelineDownTime").getLong(controller));
         } finally {
             source.stop();
             controller.destroy();
@@ -719,6 +746,8 @@ public final class TwoFingerPressTest {
         Bitmap bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
         Bitmap screenshot = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             long downTime = SystemClock.uptimeMillis();
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime, "root");
@@ -738,8 +767,8 @@ public final class TwoFingerPressTest {
             assertTrue(source.acceptPortalContent(portalImage));
             ShadowLooper.shadowMainLooper().idle();
 
-            assertTrue("the image should be cached while the two-finger timer is pending",
-                    field(source, "cached").get(source) == portalImage);
+            assertSame(portalImage, field(source, "portalAwaitingControlCheck").get(source));
+            assertNull(field(source, "cached").get(source));
             assertFalse("second-finger DOWN alone must not take over the Portal image",
                     controller.isActive());
             assertEquals(-1L, field(controller, "pressPipelineDownTime").getLong(controller));
@@ -811,6 +840,8 @@ public final class TwoFingerPressTest {
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime, "root");
             ShadowLooper.shadowMainLooper().idle();
             source = new PressCaptureSource(context, input, controller, settings);
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             BackgroundTouchBlocker originalBlocker =
                     (BackgroundTouchBlocker) field(source, "blocker").get(source);
@@ -878,6 +909,8 @@ public final class TwoFingerPressTest {
             controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime, "root");
             ShadowLooper.shadowMainLooper().idle();
             source = new PressCaptureSource(context, input, controller, settings);
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             BackgroundTouchBlocker originalBlocker =
                     (BackgroundTouchBlocker) field(source, "blocker").get(source);
@@ -935,6 +968,8 @@ public final class TwoFingerPressTest {
         Bitmap bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
         long downTime = SystemClock.uptimeMillis();
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             BackgroundTouchBlocker originalBlocker =
                     (BackgroundTouchBlocker) field(source, "blocker").get(source);
@@ -1012,6 +1047,8 @@ public final class TwoFingerPressTest {
         Bitmap bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
         long downTime = SystemClock.uptimeMillis();
         try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
             field(source, "nodeSession").set(source, provider.connection);
             BackgroundTouchBlocker originalBlocker =
                     (BackgroundTouchBlocker) field(source, "blocker").get(source);
@@ -1125,7 +1162,7 @@ public final class TwoFingerPressTest {
         volatile CountDownLatch regionCaptureReturned;
         final IRootNodeLease lease = new IRootNodeLease.Stub() {
             @Override public Bundle capture(float x, float y, String[] blocked, boolean text,
-                                            boolean images, boolean press, boolean early,
+                                            boolean images, boolean press, boolean early, boolean singleFingerPress,
                                             IRootNodeCandidate callback) throws RemoteException {
                 if (candidateToCheck != null) {
                     excludedPackages = blocked;
@@ -1144,7 +1181,10 @@ public final class TwoFingerPressTest {
                         throw new RemoteException("test capture interrupted: " + error.getMessage());
                     }
                 }
-                return captureResponse;
+                if (captureResponse != null) return captureResponse;
+                Bundle empty = new Bundle();
+                empty.putString(RootNodeCaptureClient.KEY_CAPTURE_REASON, "no_text");
+                return empty;
             }
             @Override public Bundle insertTextAt(float x, float y, String text) { return null; }
             @Override public Bundle verifyWindow(String source, int windowId, Bundle bounds) { return bounds; }

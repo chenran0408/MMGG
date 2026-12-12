@@ -73,6 +73,10 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
     private boolean displayQueued;
     private boolean directDragArmed;
     private boolean captureCandidateReady;
+    private boolean controlCheckComplete;
+    private boolean singleFingerControlExcluded;
+    private boolean portalAllowedWithoutNode;
+    private String checkedSource;
     private String captureCandidateSource;
     private String recordingCheckedSource;
     private boolean recordingCheckRunning;
@@ -420,6 +424,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
             if (twoFingerModeForGesture
                     || !canStartTwoFingerCandidate(controller, detector, eventTime,
                     x, y, secondX, secondY, singleFingerSuppressed())) return false;
+            resetCaptureClassification();
             detector.startTwoFinger(x, y, secondX, secondY, eventTime,
                     settings.resolveTwoFingerPressConfirmationTimeoutMillis(),
                     ViewConfiguration.get(context).getScaledTouchSlop());
@@ -520,8 +525,9 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
             OperationTrace.event(operationId(), "portal_capture", "rejected_sharing_disabled");
             return false;
         }
-        // Keep the Root control check authoritative while it is still in flight.
-        if (!twoFingerModeForGesture && lookupRunning && !captureCandidateReady) {
+        if (singleFingerControlExcluded) return false;
+        // Portal can return before the scheduled classification or while Root is reading nodes.
+        if (!controlCheckComplete) {
             if (portalAwaitingControlCheck != null
                     && portalAwaitingControlCheck.keepsSourceFileOver(content, downX, downY)) {
                 recycle(content);
@@ -531,6 +537,8 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
             portalAwaitingControlCheck = content;
             return true;
         }
+        if (checkedSource != null ? !checkedSource.equals(content.sourcePackage)
+                : !portalAllowedWithoutNode) return false;
         recycle(portalAwaitingControlCheck);
         portalAwaitingControlCheck = null;
         OperationTrace.event(operationId(), "portal_capture", "accepted");
@@ -556,9 +564,10 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                 && !content.hasSourceFile() && content.sourcePackage != null
                 && content.sourcePackage.equals(captureCandidateSource);
         portalPreviewDuringLookup = keepImageLookup ? content : null;
-        if (!keepImageLookup) {
+        if (lookupRunning && !keepImageLookup) {
             generation++;
             lookupRunning = false;
+            recordingCheckRunning = false;
         }
         pressOcr.acceptPortalTakeover();
         recycle(cached);
@@ -590,16 +599,13 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         if ((!eligiblePress && !eligibleDrag)
                 || originalRequests.containsKey(reference.url())) return;
         long press = downTime;
+        boolean twoFinger = twoFingerModeForGesture;
         var request = PortalContentCaptureSource.loadOriginalImageAsync(service, reference, image -> {
             if (image == null) return;
-            if (hasPreview) {
-                replacePortalImage(image, press);
-                return;
-            }
             main.post(() -> {
-                if (press != downTime) {
+                if (press != downTime || twoFinger != twoFingerModeForGesture || singleFingerControlExcluded) {
                     recycle(image);
-                } else if (canLoadPortalOriginalForActiveDrag()) {
+                } else if (hasPreview || canLoadPortalOriginalForActiveDrag()) {
                     replacePortalImage(image, press);
                 } else if (!acceptPortalContent(image)) {
                     recycle(image);
@@ -688,7 +694,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
     private void classifyPress() {
         scheduledClassification = -1L;
         if (!singleFingerSuppressed() && allowed()
-                && detector.takeClassification(SystemClock.uptimeMillis()) && cached == null) lookup();
+                && detector.takeClassification(SystemClock.uptimeMillis()) && !controlCheckComplete) lookup();
     }
 
     private void firePress() {
@@ -700,13 +706,17 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         }
         long now = SystemClock.uptimeMillis();
         if (!detector.fire(now)) return;
+        if (singleFingerControlExcluded) {
+            cancelGesture();
+            return;
+        }
         confirmedAt = now;
         controller.notePressDiagnostics(downTime, cached == null ? null : cached.sourcePackage,
                 "ARMED", "press_duration_confirmed");
         controller.notePressPipeline(downTime);
         DragShareLog.i(TAG, "press confirmed by duration/movement elapsedMs=" + (now - detector.downTime()));
         logTiming("confirmed", downTime, "");
-        if (!released && cached == null && !lookupRunning) lookup();
+        if (!released && !controlCheckComplete && !lookupRunning) lookup();
         routeConfirmedContentIfReady();
     }
 
@@ -749,6 +759,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         long requestDownTime = downTime;
         float x = downX, y = downY;
         boolean earlyCapture = !detector.isFired();
+        boolean singleFingerPress = !twoFingerModeForGesture;
         logTiming("capture_start", requestDownTime, "early=" + earlyCapture);
         AtomicBoolean excludedByPolicy = new AtomicBoolean();
         worker.execute(() -> {
@@ -763,7 +774,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                 Set<String> excluded = new LinkedHashSet<>(settings.accessibilityBlacklistedPackages);
                 excluded.addAll(AccessibilityBlacklist.builtInPackages(context));
                 SharedRootNodeCapture.Connection.PressResult result = session.capturePress(x, y, excluded,
-                        settings.isSharingEnabled(false), settings.isSharingEnabled(true), earlyCapture,
+                        settings.isSharingEnabled(false), settings.isSharingEnabled(true), earlyCapture, singleFingerPress,
                         source ->
                                 acceptAutomaticSource(request, source, excluded, excludedByPolicy),
                         source -> onCaptureCandidateReady(request, source));
@@ -779,7 +790,6 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                 if (content == null && result.rejectionReason != null) {
                     DragShareLog.i(TAG, "press lookup rejected reason=" + result.rejectionReason);
                 }
-                if (result.policyExcluded) excludedByPolicy.set(true);
                 main.post(() -> {
                     if (request != generation || !captureResultStillOwned(requestDownTime)) {
                         OperationTrace.event(OperationTrace.id("press", requestDownTime), "capture",
@@ -793,6 +803,21 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                         return;
                     }
                     lookupRunning = false;
+                    controlCheckComplete = true;
+                    if (excludedByPolicy.get() || RootNodeCaptureClient.rejectsPress(result.rejectionReason)) {
+                        recycle(content);
+                        if (earlyCapture && !detector.isFired()
+                                && "excluded_single_finger_control".equals(result.rejectionReason)) {
+                            resetCaptureClassification();
+                            controlCheckComplete = true;
+                            singleFingerControlExcluded = true;
+                        } else {
+                            cancelGesture();
+                        }
+                        return;
+                    }
+                    checkedSource = result.source;
+                    portalAllowedWithoutNode = "no_text".equals(result.rejectionReason);
                     if (portalPreviewDuringLookup != null) {
                         CapturedContent preview = portalPreviewDuringLookup;
                         portalPreviewDuringLookup = null;
@@ -804,9 +829,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                     if (portalAwaitingControlCheck != null) {
                         CapturedContent portal = portalAwaitingControlCheck;
                         portalAwaitingControlCheck = null;
-                        if (!excludedByPolicy.get()
-                                && !"excluded_hold_control".equals(result.rejectionReason)
-                                && (content == null || !content.keepsSourceFileOver(portal, downX, downY))
+                        if ((content == null || !content.keepsSourceFileOver(portal, downX, downY))
                                 && acceptPortalContent(portal)) {
                             recycle(content);
                             return;
@@ -814,15 +837,9 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                         recycle(portal);
                     }
                     if (content == null) {
-                        if (excludedByPolicy.get()
-                                || "excluded_hold_control".equals(result.rejectionReason)) {
-                            cancelGesture();
-                        } else {
-                            // A missing node is not a cancelled touch. Taplus may still
-                            // return the actual message while this same hold is down.
-                            OperationTrace.event(operationId(), "capture", "waiting_for_portal");
-                            schedule();
-                        }
+                        OperationTrace.event(operationId(), "capture", portalAllowedWithoutNode
+                                ? "waiting_for_portal" : "control_check_unavailable");
+                        schedule();
                         return;
                     }
                     cached = content;
@@ -871,7 +888,15 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         main.post(() -> {
             if (request != generation || stopped || !pointerDown) return;
             captureCandidateReady = true;
+            controlCheckComplete = true;
+            checkedSource = source;
             captureCandidateSource = source;
+            CapturedContent portal = portalAwaitingControlCheck;
+            if (portal != null && portal.isImage() && !portal.hasSourceFile() && !twoFingerModeForGesture) {
+                portalAwaitingControlCheck = null;
+                if (acceptPortalContent(portal)) return;
+                recycle(portal);
+            }
             logTiming("capture_candidate_ready", downTime, "");
             if (!twoFingerModeForGesture) routeConfirmedContentIfReady();
         });
@@ -883,10 +908,11 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         if (recordingCheckRunning) return false;
         recordingCheckRunning = true;
         long press = downTime;
+        long request = generation;
         recordingWorker.execute(() -> {
             boolean recording = session.startedMicRecording(source, press);
             main.post(() -> {
-                if (stopped || press != downTime || !pointerDown || !detector.isFired()
+                if (stopped || request != generation || press != downTime || !pointerDown || !detector.isFired()
                         || twoFingerModeForGesture) return;
                 recordingCheckRunning = false;
                 if (!allowed()) {
@@ -1055,7 +1081,6 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
             controller.notePressDiagnostics(downTime, null, null, "press_detector_cleanup");
         }
         controller.endPressPipeline(downTime);
-        generation++;
         pointerDown = false;
         released = false;
         releaseMode = PressReleaseMode.Mode.NONE;
@@ -1069,9 +1094,20 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         schedulePressCallbacks(-1L, -1L);
         detector.cancel();
         twoFingerModeForGesture = false;
-        lookupRunning = false;
+        resetCaptureClassification();
         displayQueued = false;
         directDragArmed = false;
+        inputReceivedElapsedRealtime = -1L;
+        blocker.stopAsync();
+    }
+
+    private void resetCaptureClassification() {
+        generation++;
+        lookupRunning = false;
+        controlCheckComplete = false;
+        singleFingerControlExcluded = false;
+        portalAllowedWithoutNode = false;
+        checkedSource = null;
         captureCandidateReady = false;
         originalRequests.values().forEach(PortalContentCaptureSource.OriginalImageRequest::cancel);
         originalRequests.clear();
@@ -1079,13 +1115,11 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         recordingCheckedSource = null;
         recordingCheckRunning = false;
         portalImageTakeoverPending = false;
-        inputReceivedElapsedRealtime = -1L;
         recycle(cached);
         cached = null;
         recycle(portalAwaitingControlCheck);
         portalAwaitingControlCheck = null;
         portalPreviewDuringLookup = null;
-        blocker.stopAsync();
     }
 
     private void finishConfirmedReleaseKeepingAsyncWork() {

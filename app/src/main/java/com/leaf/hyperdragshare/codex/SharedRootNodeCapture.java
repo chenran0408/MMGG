@@ -126,7 +126,7 @@ final class SharedRootNodeCapture {
         }
 
         @Override public Bundle capture(float x, float y, String[] blocked, boolean text, boolean images, boolean pressLookup,
-                                         boolean earlyCapture,
+                                         boolean earlyCapture, boolean singleFingerPress,
                                          IRootNodeCandidate callback) {
             enforceOwner();
             if (!manual && manualActive()) return null;
@@ -134,7 +134,7 @@ final class SharedRootNodeCapture {
             long identity = Binder.clearCallingIdentity();
             try {
                 Bundle result = root.captureNode(x, y, new HashSet<>(Arrays.asList(blocked)), text, images,
-                        pressLookup, earlyCapture, source -> {
+                        pressLookup, earlyCapture, singleFingerPress, source -> {
                     if (closed || (!manual && manualActive())) return false;
                     try { return callback.onCandidate(source); }
                     catch (RemoteException | IllegalStateException | SecurityException error) {
@@ -262,12 +262,12 @@ final class SharedRootNodeCapture {
     static final class Connection implements AutoCloseable {
         static final class PressResult {
             final CapturedContent content;
-            final boolean policyExcluded;
             final String rejectionReason;
+            final String source;
 
-            PressResult(CapturedContent content, boolean policyExcluded, String rejectionReason) {
+            PressResult(CapturedContent content, String rejectionReason, String source) {
                 this.content = content;
-                this.policyExcluded = policyExcluded;
+                this.source = source;
                 this.rejectionReason = rejectionReason;
             }
         }
@@ -320,10 +320,11 @@ final class SharedRootNodeCapture {
         }
 
         PressResult capturePress(float x, float y, Set<String> blocked, boolean text, boolean images, boolean earlyCapture,
+                                 boolean singleFingerPress,
                                  RootNodeCaptureClient.CandidateHandler handler,
                                  java.util.function.Consumer<String> contentReady)
                 throws IOException, InterruptedException {
-            return captureResult(x, y, blocked, text, images, true, earlyCapture, handler, contentReady);
+            return captureResult(x, y, blocked, text, images, true, earlyCapture, singleFingerPress, handler, contentReady);
         }
 
         boolean startedMicRecording(String source, long downTime) {
@@ -338,17 +339,17 @@ final class SharedRootNodeCapture {
         private CapturedContent capture(float x, float y, Set<String> blocked, boolean text, boolean images,
                                         boolean pressLookup, boolean earlyCapture, RootNodeCaptureClient.CandidateHandler handler)
                 throws IOException, InterruptedException {
-            return captureResult(x, y, blocked, text, images, pressLookup, earlyCapture, handler, null).content;
+            return captureResult(x, y, blocked, text, images, pressLookup, earlyCapture, false, handler, null).content;
         }
 
         private PressResult captureResult(float x, float y, Set<String> blocked, boolean text, boolean images,
-                                          boolean pressLookup, boolean earlyCapture,
+                                          boolean pressLookup, boolean earlyCapture, boolean singleFingerPress,
                                           RootNodeCaptureClient.CandidateHandler handler,
                                           java.util.function.Consumer<String> contentReady)
                 throws IOException, InterruptedException {
             if (closed) throw new ConnectionFailedException("取词连接已关闭", null);
             try {
-                Bundle node = lease.capture(x, y, blocked.toArray(new String[0]), text, images, pressLookup, earlyCapture,
+                Bundle node = lease.capture(x, y, blocked.toArray(new String[0]), text, images, pressLookup, earlyCapture, singleFingerPress,
                         new IRootNodeCandidate.Stub() {
                             @Override public boolean onCandidate(String source) throws RemoteException {
                                 if (Binder.getCallingUid() != moduleUid) throw new SecurityException("Invalid capture callback UID");
@@ -359,13 +360,12 @@ final class SharedRootNodeCapture {
                                 finally { Binder.restoreCallingIdentity(identity); }
                             }
                         });
-                if (closed) return new PressResult(null, false, "connection_closed");
-                if (pressLookup && node != null
-                        && node.getBoolean(RootNodeCaptureClient.KEY_POLICY_EXCLUDED)) {
-                    return new PressResult(null, true, "excluded_app");
-                }
+                if (closed) return new PressResult(null, "connection_closed", null);
                 String rejectionReason = pressLookup && node != null
                         ? node.getString(RootNodeCaptureClient.KEY_CAPTURE_REASON) : null;
+                if (RootNodeCaptureClient.rejectsPress(rejectionReason) || "no_text".equals(rejectionReason)) {
+                    return new PressResult(null, rejectionReason, node.getString("package"));
+                }
                 // Publish a validated semantic node before the slower screenshot. An OCR
                 // region is not a drag candidate and must not consume the app's long press.
                 if (contentReady != null && node != null && node.containsKey("package")
@@ -409,7 +409,8 @@ final class SharedRootNodeCapture {
                                 return null;
                             }
                         });
-                return new PressResult(content, false, content == null ? rejectionReason : null);
+                return new PressResult(content, content == null ? rejectionReason : null,
+                        node == null ? null : node.getString("package"));
             } catch (RemoteException | IllegalStateException error) {
                 throw requestFailure("读取当前页面失败", error);
             }

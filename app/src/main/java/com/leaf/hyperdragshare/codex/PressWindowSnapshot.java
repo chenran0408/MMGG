@@ -33,14 +33,16 @@ final class PressWindowSnapshot {
     final String windowName;
     final Rect bounds;
     private final List<Rect> occlusions;
+    private final List<Rect> systemBars;
 
     private PressWindowSnapshot(String token, String packageName, String windowName,
-            Rect bounds, List<Rect> occlusions) {
+            Rect bounds, List<Rect> occlusions, List<Rect> systemBars) {
         this.token = token;
         this.packageName = packageName;
         this.windowName = windowName;
         this.bounds = new Rect(bounds);
         this.occlusions = new ArrayList<>(occlusions);
+        this.systemBars = systemBars;
     }
 
     static PressWindowSnapshot parse(String dump) {
@@ -94,6 +96,7 @@ final class PressWindowSnapshot {
         if (focused.frame == null || focused.frame.isEmpty()) return ParseResult.rejected("focus_bounds_missing");
 
         List<Rect> occlusions = new ArrayList<>();
+        List<Rect> systemBars = new ArrayList<>();
         for (int i = 0; i < focusIndex; i++) {
             WindowData above = readWindow(blocks.get(i), handles);
             if (above == null) return ParseResult.rejected("occlusion_metadata_invalid");
@@ -105,10 +108,14 @@ final class PressWindowSnapshot {
                 if (obstacle == null || obstacle.isEmpty())
                     return ParseResult.rejected("visible_occlusion_bounds_missing");
                 occlusions.add(new Rect(obstacle));
+                if ("com.android.systemui".equals(above.ownerPackage)
+                        && ("STATUS_BAR".equals(above.type) || "NAVIGATION_BAR".equals(above.type))) {
+                    systemBars.add(obstacle);
+                }
             }
         }
         return ParseResult.accepted(new PressWindowSnapshot(focusToken, packageName, windowName,
-                focused.frame, occlusions));
+                focused.frame, occlusions, systemBars));
     }
 
     private static java.util.Map<String, WindowHandle> readVisibleHandles(String dump) {
@@ -220,6 +227,14 @@ final class PressWindowSnapshot {
         if (region == null || region.isEmpty() || !bounds.contains(region)) return false;
         for (Rect obstacle : occlusions) if (Rect.intersects(region, obstacle)) return false;
         return true;
+    }
+
+    String initialPressRejection(int x, int y, boolean singleFingerPress) {
+        if (!bounds.contains(x, y)) return "outside_window";
+        if (singleFingerPress) {
+            for (Rect bar : systemBars) if (bar.contains(x, y)) return "excluded_window_type";
+        }
+        return permits(new Rect(x, y, x + 1, y + 1)) ? null : "window_not_ready";
     }
 
     boolean sameWindow(PressWindowSnapshot other) {

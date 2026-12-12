@@ -29,7 +29,9 @@ final class RootUiAgentCapture {
             if (source.equals(blocked.getString(i))) return absent.put("reason", "excluded_app");
         }
         float x = (float) request.getDouble("x"), y = (float) request.getDouble("y");
-        if (!before.permits(new Rect((int)x, (int)y, (int)x + 1, (int)y + 1))) return absent;
+        String windowRejection = before.initialPressRejection((int) x, (int) y,
+                request.optBoolean("single_finger_press", true));
+        if (windowRejection != null) return absent.put("reason", windowRejection);
         List<AccessibilityNodeSnapshot> nodes;
         try {
             nodes = SystemUiAgent.readViews(source, before.windowName.substring(before.windowName.indexOf('/') + 1),
@@ -39,7 +41,13 @@ final class RootUiAgentCapture {
             return absent.put("reason", "uiagent_unavailable");
         }
         JSONObject result = select(request, source, nodes);
-        if (!result.optBoolean("found")) return result;
+        if (!result.optBoolean("found")) {
+            if (!"no_text".equals(result.optString("reason"))) return result;
+            PressWindowSnapshot after = RootNodeCaptureMain.readPressWindow().snapshot;
+            return before.sameWindow(after) && after.initialPressRejection((int) x, (int) y,
+                    request.optBoolean("single_finger_press", true)) == null && !RootNodeCaptureMain.keyguardLocked()
+                    ? result : absent.put("reason", "window_changed");
+        }
         Rect bounds = new Rect(result.getInt("left"), result.getInt("top"),
                 result.getInt("right"), result.getInt("bottom"));
         PressWindowSnapshot after = RootNodeCaptureMain.readPressWindow().snapshot;
@@ -55,11 +63,11 @@ final class RootUiAgentCapture {
             throws Exception {
         float x = (float) request.getDouble("x"), y = (float) request.getDouble("y");
         JSONObject absent = new JSONObject().put("found", false).put("reason", "no_text");
-        if (RootNodeCaptureMain.holdControlAtPoint(nodes, x, y, source)) {
-            return absent.put("reason", "excluded_hold_control");
-        }
         List<Rect> passwords = new ArrayList<>();
         for (AccessibilityNodeSnapshot node : nodes) if (node.password) passwords.add(node.bounds);
+        String rejection = RootNodeCaptureMain.pressControlRejection(request, nodes, passwords, x, y, source);
+        if (rejection != null) return absent.put("reason", rejection);
+        absent.put("package", source);
         AccessibilityNodeClassifier classifier = new AccessibilityNodeClassifier(
                 (float) request.getDouble("density"), request.getInt("width"), request.getInt("height"));
         AccessibilityCandidateSelector.Selection selection = RootNodeCaptureMain.selectContent(classifier,

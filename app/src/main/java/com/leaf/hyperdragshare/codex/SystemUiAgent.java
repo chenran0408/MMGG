@@ -165,22 +165,25 @@ final class SystemUiAgent {
                 protectedParents.add(protectedNode);
                 protectedNode |= Boolean.parseBoolean(parser.getAttributeValue(null, "password"));
                 String className = parser.getAttributeValue(null, "class");
+                String editable = parser.getAttributeValue(null, "editable");
                 String encodedBounds = parser.getAttributeValue(null, "bounds");
                 // ROM raw-View bounds are Rect.toShortString(), not the accessibility XML format.
                 Rect bounds = parseBounds(encodedBounds);
-                if (bounds != null && !bounds.isEmpty()) {
-                    nodes.add(new AccessibilityNodeSnapshot.Builder().packageName(source)
+                // Keep nodes without bounds in preorder so descendants retain their actual ancestry.
+                nodes.add(new AccessibilityNodeSnapshot.Builder().packageName(source)
                             .className(className).viewId(parser.getAttributeValue(null, "resource-id"))
                             .text(protectedNode ? null : parser.getAttributeValue(null, "text"))
                             .contentDescription(protectedNode ? null : parser.getAttributeValue(null, "content-desc"))
                             .password(protectedNode).bounds(bounds).depth(depth)
-                            .editable(className != null && className.contains("EditText"))
+                            .editable(editable == null ? className != null && className.endsWith("EditText")
+                                    : Boolean.parseBoolean(editable))
+                            .visible(bounds != null && !bounds.isEmpty()
+                                    && !"false".equals(parser.getAttributeValue(null, "visible-to-user")))
                             .rangeControl(className != null && (className.contains("SeekBar") || className.contains("Slider")))
                             .enabled(!"false".equals(parser.getAttributeValue(null, "enabled")))
                             .clickable(Boolean.parseBoolean(parser.getAttributeValue(null, "clickable")))
                             .longClickable(Boolean.parseBoolean(parser.getAttributeValue(null, "long-clickable")))
                             .leaf(false).traversalOrder(nodes.size()).build());
-                }
                 depth++;
             } else if (event == XmlPullParser.END_TAG && "node".equals(parser.getName())) {
                 depth--;

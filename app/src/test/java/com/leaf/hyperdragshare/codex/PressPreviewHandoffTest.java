@@ -12,6 +12,7 @@ import android.graphics.Rect;
 import android.content.Context;
 import android.content.pm.ProviderInfo;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.WindowManager;
 import android.view.MotionEvent;
 
@@ -24,6 +25,7 @@ import org.robolectric.annotation.LooperMode;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowLog;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowSystemClock;
 
 import java.lang.reflect.Field;
 import java.io.File;
@@ -202,7 +204,8 @@ public final class PressPreviewHandoffTest {
             assertTrue(source.acceptPortalContent(content));
             assertFalse("Portal content arriving before confirmation must not take over the root drag",
                     (boolean) field(rootSession, "cancelled").get(rootSession));
-            assertTrue(field(source, "cached").get(source) == content);
+            assertNull(field(source, "cached").get(source));
+            assertSame(content, field(source, "portalAwaitingControlCheck").get(source));
         } finally {
             source.stop();
             controller.destroy();
@@ -212,11 +215,97 @@ public final class PressPreviewHandoffTest {
     }
 
     @Test public void portalCannotOverrideAnInFlightHoldControlExclusion() throws Exception {
+        checkPortalControlResult("excluded_hold_control", false, false);
+    }
+
+    @Test public void earlyPortalWaitsForEveryExplicitRejectionAndWindowUnknown() throws Exception {
+        for (String reason : java.util.List.of("excluded_app", "excluded_input_method", "excluded_window_type",
+                "excluded_hold_control", "outside_window", "window_changed")) {
+            checkPortalControlResult(reason, true, false);
+        }
+    }
+
+    @Test public void noTextPermitsPortalBeforeDuringAndAfterClassification() throws Exception {
+        checkPortalControlResult("no_text", true, true);
+        checkPortalControlResult("no_text", false, true);
+    }
+
+    @Test public void secondFingerDiscardsInFlightSingleFingerResultAndPortalBitmap() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        DragShareController controller = controller();
+        PressCaptureSource source = new PressCaptureSource(context, null, controller, DragShareSettings.defaults());
+        ExecutorService worker = (ExecutorService) field(source, "worker").get(source);
+        CountDownLatch firstStarted = new CountDownLatch(1);
+        CountDownLatch returnFirst = new CountDownLatch(1);
+        java.util.List<Boolean> modes = new java.util.ArrayList<>();
+        IRootNodeLease lease = (IRootNodeLease) java.lang.reflect.Proxy.newProxyInstance(
+                IRootNodeLease.class.getClassLoader(), new Class<?>[]{IRootNodeLease.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "capture" -> {
+                        boolean single = (boolean) args[7];
+                        modes.add(single);
+                        if (single) {
+                            firstStarted.countDown();
+                            assertTrue(returnFirst.await(5, TimeUnit.SECONDS));
+                        }
+                        Bundle result = new Bundle();
+                        result.putString(RootNodeCaptureClient.KEY_CAPTURE_REASON,
+                                single ? "excluded_single_finger_control" : "no_text");
+                        result.putString("package", "chat.app");
+                        yield result;
+                    }
+                    case "asBinder" -> new android.os.Binder();
+                    case "close" -> null;
+                    default -> throw new AssertionError(method.getName());
+                });
+        Bitmap bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+        try {
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
+            field(source, "nodeSession").set(source, new SharedRootNodeCapture.Connection(
+                    context, new android.os.Binder(), android.os.Process.myUid(), lease));
+            long now = SystemClock.uptimeMillis();
+            down(controller, now);
+            source.onPointerEvent(MotionEvent.ACTION_DOWN, 20, 30, now);
+            assertTrue(source.acceptPortalContent(CapturedContent.portalMediaImage(bitmap, "chat.app", null)));
+            ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(120));
+            ShadowLooper.shadowMainLooper().idle();
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS));
+            assertTrue(source.onContactEvent(MotionEvent.ACTION_POINTER_DOWN, 20, 30, 40, 50, 2, now + 120));
+            assertTrue(bitmap.isRecycled());
+            returnFirst.countDown();
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
+            assertEquals(java.util.List.of(true), modes);
+            assertTrue(field(source, "pointerDown").getBoolean(source));
+            assertFalse(field(source, "controlCheckComplete").getBoolean(source));
+            CapturedContent replacement = CapturedContent.text("second classification", "chat.app", null);
+            assertTrue(source.acceptPortalContent(replacement));
+            ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(120));
+            ShadowLooper.shadowMainLooper().idle();
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
+            assertEquals(java.util.List.of(true, false), modes);
+            assertSame(replacement, field(source, "cached").get(source));
+            assertFalse(controller.hasPendingImagePreview());
+        } finally {
+            returnFirst.countDown();
+            source.stop();
+            controller.destroy();
+            ShadowLooper.shadowMainLooper().idle();
+        }
+    }
+
+    private void checkPortalControlResult(String reason, boolean arrivesBeforeLookup, boolean allowed)
+            throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         DragShareController controller = controller();
         down(controller, 100L);
         PressCaptureSource source = new PressCaptureSource(
                 context, null, controller, DragShareSettings.defaults());
+        ExecutorService worker = (ExecutorService) field(source, "worker").get(source);
+        worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+        ShadowLooper.shadowMainLooper().idle();
         field(source, "pointerDown").setBoolean(source, true);
         field(source, "downTime").setLong(source, 100L);
         ((PressTriggerDetector) field(source, "detector").get(source)).start(20f, 30f, 100L, 500L);
@@ -224,9 +313,10 @@ public final class PressPreviewHandoffTest {
                 IRootNodeLease.class.getClassLoader(), new Class<?>[]{IRootNodeLease.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "capture" -> {
-                        android.os.Bundle reason = new android.os.Bundle();
-                        reason.putString(RootNodeCaptureClient.KEY_CAPTURE_REASON, "excluded_hold_control");
-                        yield reason;
+                        Bundle result = new Bundle();
+                        result.putString(RootNodeCaptureClient.KEY_CAPTURE_REASON, reason);
+                        if (allowed) result.putString("package", "chat.app");
+                        yield result;
                     }
                     case "asBinder" -> new android.os.Binder();
                     case "close" -> null;
@@ -234,18 +324,26 @@ public final class PressPreviewHandoffTest {
                 });
         field(source, "nodeSession").set(source, new SharedRootNodeCapture.Connection(
                 context, new android.os.Binder(), android.os.Process.myUid(), lease));
+        Bitmap bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+        CapturedContent portal = CapturedContent.portalMediaImage(bitmap, "chat.app", null);
         try {
             var lookup = PressCaptureSource.class.getDeclaredMethod("lookup");
             lookup.setAccessible(true);
+            if (arrivesBeforeLookup) assertTrue(source.acceptPortalContent(portal));
             lookup.invoke(source);
-            assertTrue(source.acceptPortalContent(CapturedContent.text(
-                    "按住说话", "com.ss.android.ugc.aweme", null)));
+            if (!arrivesBeforeLookup) assertTrue(source.acceptPortalContent(portal));
+            assertNull(field(source, "cached").get(source));
             assertFalse(field(source, "captureCandidateReady").getBoolean(source));
-            ((java.util.concurrent.ExecutorService) field(source, "worker").get(source))
-                    .submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
             ShadowLooper.shadowMainLooper().idle();
-            assertFalse(field(source, "pointerDown").getBoolean(source));
+            assertEquals(allowed, field(source, "cached").get(source) == portal);
+            assertEquals(!allowed, bitmap.isRecycled());
             assertNull(field(source, "portalAwaitingControlCheck").get(source));
+            assertFalse(controller.hasPendingImagePreview());
+            assertFalse(controller.isActive());
+            CapturedContent late = CapturedContent.text("late message", "chat.app", null);
+            assertEquals(allowed, source.acceptPortalContent(late));
+            if (allowed) assertFalse(source.acceptPortalContent(CapturedContent.text("wrong app", "other.app", null)));
         } finally {
             source.stop();
             controller.destroy();
@@ -297,6 +395,8 @@ public final class PressPreviewHandoffTest {
         detector.start(20f, 30f, 100L, 500L);
         assertTrue(detector.fire(600L));
         Bitmap late = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888);
+        field(source, "controlCheckComplete").setBoolean(source, true);
+        field(source, "checkedSource").set(source, "test.app");
         try {
             assertTrue(source.acceptPortalContent(CapturedContent.portalMediaImage(late, "test.app", payload.sourceBounds)));
             assertSame(session, field(controller, "session").get(controller));
@@ -437,6 +537,8 @@ public final class PressPreviewHandoffTest {
         CapturedContent portal = CapturedContent.portalMediaImage(
                 portalBitmap, "com.tencent.mm", new Rect(0, 0, 3, 3));
 
+        field(source, "controlCheckComplete").setBoolean(source, true);
+        field(source, "checkedSource").set(source, "com.tencent.mm");
         try {
             assertTrue(source.acceptPortalContent(portal));
             ShadowLooper.shadowMainLooper().idle();
@@ -479,6 +581,8 @@ public final class PressPreviewHandoffTest {
         CapturedContent actualPortalImage = CapturedContent.portalMediaImage(
                 portalImage, "com.tencent.mm", new Rect(10, 20, 200, 220));
 
+        field(source, "controlCheckComplete").setBoolean(source, true);
+        field(source, "checkedSource").set(source, "com.tencent.mm");
         try {
             assertTrue(source.acceptPortalContent(actualPortalImage));
             ShadowLooper.shadowMainLooper().idle();
@@ -691,6 +795,8 @@ public final class PressPreviewHandoffTest {
         detector.startTwoFinger(20f, 30f, 40f, 50f, 100L, 500L, 8f);
         assertTrue(detector.fire(700L));
 
+        field(source, "controlCheckComplete").setBoolean(source, true);
+        field(source, "checkedSource").set(source, "com.tencent.mm");
         try {
             assertTrue(source.acceptPortalContent(candidate));
             ShadowLooper.shadowMainLooper().idle();

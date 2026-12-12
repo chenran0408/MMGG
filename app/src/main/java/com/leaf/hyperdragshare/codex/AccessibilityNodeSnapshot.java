@@ -17,6 +17,7 @@ final class AccessibilityNodeSnapshot {
     final boolean clickable;
     final boolean longClickable;
     final boolean rangeControl;
+    final boolean setProgress;
     final boolean important;
     final boolean leaf;
     final boolean insideWebView;
@@ -38,6 +39,7 @@ final class AccessibilityNodeSnapshot {
         this.clickable = builder.clickable;
         this.longClickable = builder.longClickable;
         this.rangeControl = builder.rangeControl;
+        this.setProgress = builder.setProgress;
         this.important = builder.important;
         this.leaf = builder.leaf;
         this.insideWebView = builder.insideWebView;
@@ -60,6 +62,7 @@ final class AccessibilityNodeSnapshot {
         private boolean clickable;
         private boolean longClickable;
         private boolean rangeControl;
+        private boolean setProgress;
         private boolean important = true;
         private boolean leaf = true;
         private boolean insideWebView;
@@ -80,6 +83,7 @@ final class AccessibilityNodeSnapshot {
         Builder clickable(boolean value) { clickable = value; return this; }
         Builder longClickable(boolean value) { longClickable = value; return this; }
         Builder rangeControl(boolean value) { rangeControl = value; return this; }
+        Builder setProgress(boolean value) { setProgress = value; return this; }
         Builder important(boolean value) { important = value; return this; }
         Builder leaf(boolean value) { leaf = value; return this; }
         Builder insideWebView(boolean value) { insideWebView = value; return this; }
