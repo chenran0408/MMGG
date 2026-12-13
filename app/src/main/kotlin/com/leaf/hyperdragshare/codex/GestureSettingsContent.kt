@@ -32,9 +32,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.GridView
-import top.yukonga.miuix.kmp.icon.symbol.Info
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.HapticIntensity
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -229,7 +233,15 @@ internal fun gestureSettingEntries(
     }
 
     fun bool(title: String, summary: String, key: String, default: Boolean) {
-        register(key, title, summary) { enabled ->
+        val icon = when (key) {
+            C.KEY_HAPTIC -> MiuixIcons.Symbol.HapticIntensity.toImageVector()
+            C.KEY_HIDE_SYSTEM_RECENTS_CLEAR -> MiuixIcons.Symbol.Hide.toImageVector()
+            C.KEY_SHOW_SELECTED_APP_NAME -> MiuixIcons.Symbol.Show.toImageVector()
+            C.KEY_BOTTOM_PORTRAIT_FULLSCREEN, C.KEY_BOTTOM_LANDSCAPE_FULLSCREEN -> MiuixIcons.Symbol.FullScreen.toImageVector()
+            C.KEY_BOTTOM_PORTRAIT_HONEYCOMB_FREEFORM, C.KEY_BOTTOM_LANDSCAPE_HONEYCOMB_FREEFORM -> MiuixIcons.Symbol.SmallWindow.toImageVector()
+            else -> settingGroupIcon(currentModule, currentGroup)
+        }
+        register(key, title, summary, icon) { enabled ->
             GestureBooleanPreference(context, store, prefs, localValues, revision, key, title, summary, default, enabled)
         }
     }
@@ -271,7 +283,7 @@ internal fun gestureSettingEntries(
             module = currentModule, group = currentGroup,
             summary = resetSummary,
             keywords = "重置 默认 恢复",
-            icon = MiuixIcons.Symbol.Refresh.toImageVector(),
+            icon = MiuixIcons.Symbol.Reset.toImageVector(),
             content = { enabled -> GestureResetPreference(context, store, localValues, revision, resetTitle, resetSummary, enabled) },
         )
     }
@@ -303,7 +315,7 @@ internal fun gestureSettingEntries(
     slider("触发区距屏幕底边", C.KEY_HOT_BOTTOM_GAP_DP,
         C.MIN_HOT_BOTTOM_GAP_DP, C.MAX_HOT_BOTTOM_GAP_DP, " dp")
     slider("一段扇形距离", C.KEY_TRIGGER_PERCENT, 6, 24, "%")
-    register("bottom_corner_preview", "触发范围预览", "实时查看底角触发范围与扇形距离", MiuixIcons.Symbol.Info.toImageVector()) { enabled ->
+    register("bottom_corner_preview", "触发范围预览", "实时查看底角触发范围与扇形距离", MiuixIcons.Symbol.Show.toImageVector()) { enabled ->
         BottomCornerTriggerPreview(
             visible = previewVisible,
             enabled = previewPageActive && enabled,

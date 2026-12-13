@@ -21,18 +21,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Book
+import top.yukonga.miuix.kmp.icon.symbol.Community
+import top.yukonga.miuix.kmp.icon.symbol.Document
+import top.yukonga.miuix.kmp.icon.symbol.HtmlViewer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val PROJECT_URL = "https://github.com/chenran0408/MMGG"
@@ -62,7 +65,11 @@ fun DragShareAboutPage(
     ) {
         item("about-header") {
             Column(Modifier.fillMaxWidth().firstCard(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(painterResource(R.drawable.ic_about_foreground), null, Modifier.size(100.dp))
+                val size = with(LocalDensity.current) { 80.dp.roundToPx() }
+                val launcher = remember(context, size) {
+                    requireNotNull(context.getDrawable(R.mipmap.ic_launcher)).toBitmap(size, size).asImageBitmap()
+                }
+                Image(launcher, null, Modifier.size(80.dp))
                 Text("MMGG", fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Text("v${BuildConfig.VERSION_NAME}",
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 14.sp)
@@ -70,25 +77,10 @@ fun DragShareAboutPage(
         }
         item("about-guide") {
             AppCard(Modifier.nextCard()) {
-                BasicComponent(
+                SettingsNavigationPreference(
                     title = "使用说明",
                     summary = "查看启用步骤和常用操作",
-                    startAction = {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Info.toImageVector(),
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = MiuixTheme.colorScheme.primary,
-                        )
-                    },
-                    endActions = {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    },
+                    icon = MiuixIcons.Symbol.Book.toImageVector(),
                     onClick = { showGuide = true },
                 )
             }
@@ -97,6 +89,7 @@ fun DragShareAboutPage(
             AppCard(Modifier.nextCard()) {
                 ArrowPreference(
                     title = "查看源代码",
+                    startAction = { SettingsIcon(MiuixIcons.Symbol.HtmlViewer.toImageVector()) },
                     endActions = { DragShareLinkAction("GitHub") },
                     onClick = {
                         openUrl(context, PROJECT_URL, "未找到可打开项目地址的应用")
@@ -104,6 +97,7 @@ fun DragShareAboutPage(
                 )
                 ArrowPreference(
                     title = "QQ 群组",
+                    startAction = { SettingsIcon(MiuixIcons.Symbol.Community.toImageVector()) },
                     summary = QQ_GROUP_NUMBER,
                     endActions = { DragShareLinkAction("复制") },
                     onClick = {
@@ -116,6 +110,7 @@ fun DragShareAboutPage(
             AppCard(Modifier.nextCard()) {
                 ArrowPreference(
                     title = "开源许可",
+                    startAction = { SettingsIcon(MiuixIcons.Symbol.Document.toImageVector()) },
                     endActions = { DragShareLinkAction("许可证") },
                     onClick = onOpenLicenses,
                 )

@@ -37,10 +37,29 @@ import androidx.navigation3.ui.NavDisplay
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
-import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.Blocklist
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.GameConsole
+import top.yukonga.miuix.kmp.icon.symbol.HapticIntensity
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.icon.symbol.Key
+import top.yukonga.miuix.kmp.icon.symbol.Location
+import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.NotificationsStatusBar
+import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
+import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
+import top.yukonga.miuix.kmp.icon.symbol.Prohibit
+import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.SystemPersonalization
+import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -419,6 +438,7 @@ internal fun portalSettingEntries(
         )
     }
     row("drag.twoFingerLongPressTimeout", "双指分词确认时间", SettingModule.PORTAL, "触发与识别",
+        icon = MiuixIcons.Symbol.Timer.toImageVector(),
         summary = "从第二指按下开始计时",
         enabled = settings.twoFingerBigBangEnabled,
         prerequisite = if (!settings.twoFingerBigBangEnabled) "先开启双指长按分词" else null,
@@ -442,6 +462,7 @@ internal fun portalSettingEntries(
         )
     }
     row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站与分词",
+        icon = MiuixIcons.Symbol.NotificationsStatusBar.toImageVector(),
         summary = "拖到顶部松手存入。轻点顶部胶囊打开中转站，长按拖出最新一项",
         keywords = "超级岛 岛 拖拽 存入 点开 长按 拖出",
     ) { title, summary, enabled ->
@@ -458,6 +479,7 @@ internal fun portalSettingEntries(
         icon = MiuixIcons.Symbol.Folder.toImageVector(), onClick = openStash,
     )
     row("trustservice.disableRisk", "禁用风险检测", SettingModule.GENERAL, "运行与权限",
+        icon = MiuixIcons.Symbol.SecurityStatus.toImageVector(),
         summary = "修改后会重载 MiTrustService，连接可能中断",
         keywords = "MiTrustService MRM 风险 root 系统服务 Hook",
     ) { title, summary, enabled ->
@@ -501,6 +523,7 @@ internal fun portalSettingEntries(
         "全局兼容澎湃 AI 引擎签名校验",
         SettingModule.GENERAL,
         "运行与权限",
+        icon = MiuixIcons.Symbol.Key.toImageVector(),
         summary = "普通应用可通过指定签名校验，将图文交给 AICR 处理",
         keywords = "AICR 小米 澎湃AI 白名单 签名 全局 所有应用 OCR 条码权限",
     ) { title, summary, enabled ->
@@ -570,6 +593,7 @@ internal fun portalSettingEntries(
     )
 
     row("avoid.games", "游戏内暂停自动触发", SettingModule.PORTAL, "应用避让",
+        icon = MiuixIcons.Symbol.GameConsole.toImageVector(),
         summary = "暂停自动取词和手势，仍可手动点取或识屏",
         keywords = "游戏 取词 手势 避让",
     ) { title, summary, enabled ->
@@ -587,12 +611,14 @@ internal fun portalSettingEntries(
     }
 
     navigationRow("avoid.gameApps", "手动添加游戏", SettingModule.PORTAL, "应用避让",
+        icon = MiuixIcons.Symbol.AddCircle.toImageVector(),
         summary = if (settings.manualGamePackages.isEmpty()) "" else "已选 ${settings.manualGamePackages.size} 个",
         keywords = "游戏 名单 手动 添加",
         onClick = onOpenGames,
     )
 
     row("segmentation.haptic", "选词触感反馈", SettingModule.PORTAL, "中转站与分词",
+        icon = MiuixIcons.Symbol.HapticIntensity.toImageVector(),
         keywords = "选词 震动 触感",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -609,6 +635,7 @@ internal fun portalSettingEntries(
     }
 
     row("segmentation.exitCopy", "复制后退出", SettingModule.PORTAL, "中转站与分词",
+        icon = MiuixIcons.Symbol.Copy.toImageVector(),
         keywords = "分词 复制 退出",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -625,6 +652,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.text", "启用文字分享", SettingModule.PORTAL, "拖拽分享",
+        icon = MiuixIcons.Symbol.Document.toImageVector(),
         keywords = "文字 分享 拖拽",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -641,6 +669,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.image", "启用图片分享", SettingModule.PORTAL, "拖拽分享",
+        icon = MiuixIcons.Symbol.Image.toImageVector(),
         keywords = "图片 分享 拖拽",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -667,6 +696,7 @@ internal fun portalSettingEntries(
     )
 
     row("stash.storage", "图片暂存", SettingModule.PORTAL, "中转站与分词",
+        icon = MiuixIcons.Symbol.Image.toImageVector(),
         summary = "分享副本满 24 小时后在下次使用时清理，保留原件",
         keywords = "图片 暂存 清理",
     ) { title, summary, enabled ->
@@ -696,6 +726,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.position", "菜单出现位置", SettingModule.PORTAL, "菜单外观",
+        icon = MiuixIcons.Symbol.Location.toImageVector(),
         summary = "靠近手按拖动方向选左右，跟随拖拽边可切换四边",
         keywords = "菜单 顶部 底部 左侧 右侧 靠近手 跟随拖拽边 位置",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
@@ -881,6 +912,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.blockTouch", "阻止背景滑动", SettingModule.PORTAL, "拖拽分享",
+        icon = MiuixIcons.Symbol.Prohibit.toImageVector(),
         summary = "MMGG 开始后尝试取消原页面触摸",
         keywords = "拖拽 背景 触摸 滑动",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
@@ -899,6 +931,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.close", "离开菜单区域时关闭", SettingModule.PORTAL, "拖拽分享",
+        icon = MiuixIcons.Symbol.Close1.toImageVector(),
         keywords = "分享菜单 离开 关闭",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
@@ -941,6 +974,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.scrollSpeed", "滚动速度", SettingModule.PORTAL, "拖拽分享",
+        icon = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(),
         keywords = "分享菜单 滚动 速度",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
@@ -1001,6 +1035,7 @@ internal fun portalSettingEntries(
     }
 
     row("copy.browser", "复制直达浏览器", SettingModule.COPY_DIRECT, "目标应用",
+        icon = MiuixIcons.Symbol.OpenWithOtherApp.toImageVector(),
         summary = if (copyDirectBrowserUnavailable) "所选浏览器不可用，请重新选择" else "",
         keywords = "链接 网页 浏览器 默认 系统 同步",
         enabled = copyDirectEnabled,
@@ -1039,6 +1074,7 @@ internal fun portalSettingEntries(
     )
 
     row("launcher.icon", "隐藏桌面图标", SettingModule.GENERAL, "主题与显示",
+        icon = MiuixIcons.Symbol.Hide.toImageVector(),
         summary = stringResource(R.string.launcher_icon_summary),
         keywords = "桌面 图标 隐藏",
     ) { title, summary, enabled ->
@@ -1072,6 +1108,7 @@ internal fun portalSettingEntries(
     }
 
     row("theme", "悬浮面板主题", SettingModule.GENERAL, "主题与显示",
+        icon = MiuixIcons.Symbol.SystemPersonalization.toImageVector(),
         keywords = "深色 暗色 浅色 跟随系统",
     ) { title, summary, enabled ->
         OverlayDropdownPreference(
@@ -1089,12 +1126,14 @@ internal fun portalSettingEntries(
     }
 
     navigationRow("permission.overlay", "悬浮窗权限", SettingModule.GENERAL, "运行与权限",
+        icon = MiuixIcons.Symbol.SmallWindow.toImageVector(),
         summary = if (overlayGranted) "已授权" else "未授权",
         keywords = "悬浮窗 权限 浮窗",
         onClick = { openOverlayPermissionSettings(context) },
     )
 
     row("log.level", "日志输出等级", SettingModule.GENERAL, "工具与诊断",
+        icon = MiuixIcons.Symbol.Log1.toImageVector(),
         keywords = "调试 信息 日志",
     ) { title, summary, enabled ->
         OverlayDropdownPreference(
@@ -1124,6 +1163,7 @@ internal fun portalSettingEntries(
     }
 
     row("log.destination", "日志保存位置", SettingModule.GENERAL, "工具与诊断",
+        icon = MiuixIcons.Symbol.Folder.toImageVector(),
         summary = if (settings.logDestination == DragShareSettings.LOG_DESTINATION_FILE) {
             "存储到 ${DragShareLog.LOG_DIRECTORY}"
         } else {

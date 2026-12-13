@@ -12,7 +12,6 @@ import com.hyperglass.ui.theme.HyperThemeState
 import com.hyperglass.ui.util.AppCard
 import com.hyperglass.ui.util.PageScaffold
 import com.hyperglass.ui.util.nextCard
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,9 +33,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Activity
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal enum class CatalogTab(val title: String) { HOME("MMGG"), FEATURES("功能"), SETTINGS("设置") }
@@ -108,7 +110,7 @@ internal fun SettingsHomePage(
                 }
                 if (showDiagnostics) item("runtime.diagnostics") {
                     AppCard(Modifier.nextCard()) {
-                        SettingsNavigationPreference("运行诊断", "首页 › 运行状态", MiuixIcons.Symbol.HomeScreen.toImageVector(),
+                        SettingsNavigationPreference("运行诊断", "首页 › 运行状态", MiuixIcons.Symbol.Activity.toImageVector(),
                             onClick = { focus.clearFocus(); onOpenDiagnostics() })
                     }
                 }
@@ -119,7 +121,7 @@ internal fun SettingsHomePage(
                             entry.icon,
                             onClick = { focus.clearFocus(); onOpenResult(entry) })
                         if (!entry.enabled && entry.prerequisite != null) Text(entry.prerequisite,
-                            modifier = Modifier.padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
+                            modifier = Modifier.padding(start = 64.dp, end = 16.dp, bottom = 12.dp),
                             fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                 }
@@ -149,7 +151,7 @@ internal fun SettingsHomePage(
                         SettingsNavigationPreference("打开中转站", stash.prerequisite,
                             stash.icon, enabled = stash.enabled, onClick = requireNotNull(stash.open))
                         SettingsNavigationPreference("功能管理", null,
-                            SettingModule.GESTURES.icon, onClick = { navigateTo(1) })
+                            MiuixIcons.Symbol.GridView.toImageVector(), onClick = { navigateTo(1) })
                     }
                 }
             } else if (tab == CatalogTab.FEATURES) {
@@ -171,9 +173,9 @@ internal fun SettingsHomePage(
                 general.groupBy { it.group }.forEach { (group, rows) ->
                     item(group) {
                         Column(Modifier.nextCard()) {
-                            SmallTitle(group)
+                            SettingsSectionTitle(group, settingGroupIcon(SettingModule.GENERAL, group))
                             AppCard {
-                                for (row in rows) key(row.id) { row.content(row.enabled) }
+                                for (row in rows) key(row.id) { SettingRow(row) }
                             }
                         }
                     }
@@ -183,7 +185,7 @@ internal fun SettingsHomePage(
     }
     HyperAppShell(listOf(
         HyperTab("首页", MiuixIcons.Symbol.HomeScreen.toImageVector(), false) { catalog(CatalogTab.HOME) },
-        HyperTab("功能", SettingModule.GESTURES.icon, false) { catalog(CatalogTab.FEATURES) },
+        HyperTab("功能", MiuixIcons.Symbol.GridView.toImageVector(), false) { catalog(CatalogTab.FEATURES) },
         HyperTab("设置", SettingModule.GENERAL.icon, false) { catalog(CatalogTab.SETTINGS) },
     ), theme)
     FirstRunGuide(context, onOpenDiagnostics = onOpenDiagnostics)
@@ -300,14 +302,9 @@ private fun StandardSettingsModulePage(
                         Column(Modifier.background(if (highlighted == entry.id)
                             MiuixTheme.colorScheme.primary.copy(alpha = .14f)
                             else androidx.compose.ui.graphics.Color.Transparent)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(entry.icon, contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = if (entry.enabled) 1f else .4f),
-                                    modifier = Modifier.padding(start = 16.dp).size(22.dp))
-                                Box(Modifier.weight(1f)) { entry.content(entry.enabled) }
-                            }
+                            SettingRow(entry)
                             if (!entry.enabled && entry.prerequisite != null) Text(entry.prerequisite,
-                                modifier = Modifier.padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
+                                modifier = Modifier.padding(start = 64.dp, end = 16.dp, bottom = 12.dp),
                                 fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                     }
@@ -420,14 +417,9 @@ private fun GestureSettingsModulePage(
                                 Column(Modifier.background(if (highlighted == entry.id)
                                     MiuixTheme.colorScheme.primary.copy(alpha = .14f)
                                     else androidx.compose.ui.graphics.Color.Transparent)) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(entry.icon, contentDescription = null,
-                                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = if (entry.enabled) 1f else .4f),
-                                            modifier = Modifier.padding(start = 16.dp).size(22.dp))
-                                        Box(Modifier.weight(1f)) { entry.content(entry.enabled) }
-                                    }
+                                    SettingRow(entry)
                                     if (!entry.enabled && entry.prerequisite != null) Text(entry.prerequisite,
-                                        modifier = Modifier.padding(start = 54.dp, end = 16.dp, bottom = 12.dp),
+                                        modifier = Modifier.padding(start = 64.dp, end = 16.dp, bottom = 12.dp),
                                         fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                 }
                             }
@@ -454,4 +446,12 @@ internal fun rememberSettingsListState(
             .collect { (index, offset) -> positions.save(key, index, offset) }
     }
     return state
+}
+
+@Composable
+private fun SettingRow(entry: SettingEntry) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SettingsIcon(entry.icon, entry.enabled, PaddingValues(start = 16.dp))
+        Box(Modifier.weight(1f)) { entry.content(entry.enabled) }
+    }
 }

@@ -9,8 +9,8 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 
 internal enum class SettingModule(val title: String, val icon: ImageVector, val aliases: String = "") {
     PORTAL("传送门与大爆炸", MiuixIcons.Symbol.Layers.toImageVector()),
-    GESTURES("手势增强", MiuixIcons.Symbol.GridView.toImageVector()),
-    FREEFORM("小窗增强", MiuixIcons.Symbol.HorizontalSplit.toImageVector(), "悬浮窗 窗口"),
+    GESTURES("手势增强", MiuixIcons.Symbol.GesturePassword.toImageVector()),
+    FREEFORM("小窗增强", MiuixIcons.Symbol.SmallWindow.toImageVector(), "悬浮窗 窗口"),
     COPY_DIRECT("复制直达", MiuixIcons.Symbol.Copy.toImageVector()),
     GENERAL("通用设置", MiuixIcons.Symbol.Settings.toImageVector());
 
@@ -149,19 +149,23 @@ internal class SettingsScrollPositionStore(
 }
 
 internal fun settingGroupIcon(module: SettingModule, group: String): ImageVector = when {
+    group == "总开关与通用" || group == "通用设置" -> MiuixIcons.Symbol.Tune.toImageVector()
+    group == "蜂巢布局" -> MiuixIcons.Symbol.GridView.toImageVector()
+    group == "窗体布局" -> MiuixIcons.Symbol.MultiScreen.toImageVector()
+    group.startsWith("启动") || group == "动作与目标" -> MiuixIcons.Symbol.Rocket.toImageVector()
+    group.contains("中转站") -> MiuixIcons.Symbol.Folder.toImageVector()
     group.contains("识别") || group.contains("取词") -> MiuixIcons.Symbol.Scan.toImageVector()
     group.contains("避让") -> MiuixIcons.Symbol.Blocklist.toImageVector()
     group.contains("分词") -> MiuixIcons.Symbol.Cut.toImageVector()
     group.contains("外观") || group.contains("布局") || group.contains("动效") -> MiuixIcons.Symbol.Background.toImageVector()
     group.contains("分享") -> MiuixIcons.Symbol.Share.toImageVector()
-    group.contains("中转站") -> MiuixIcons.Symbol.Folder.toImageVector()
     group.contains("滚动") || group.contains("窗外") -> MiuixIcons.Symbol.Tune.toImageVector()
     group.contains("目标") -> MiuixIcons.Symbol.GridView.toImageVector()
     group.contains("主题") -> MiuixIcons.Symbol.Theme.toImageVector()
     group.contains("权限") -> MiuixIcons.Symbol.Lock.toImageVector()
-    group.contains("日志") || group.contains("诊断") -> MiuixIcons.Symbol.Report.toImageVector()
+    group.contains("日志") || group.contains("诊断") -> MiuixIcons.Symbol.Activity.toImageVector()
     group.contains("关于") -> MiuixIcons.Symbol.Info.toImageVector()
-    group.contains("底角") -> MiuixIcons.Symbol.ExpandLess.toImageVector()
+    group.contains("底角") -> MiuixIcons.Symbol.GesturePassword.toImageVector()
     else -> module.icon
 }
 
@@ -223,7 +227,7 @@ internal fun unifiedDiagnosticsEntry(onOpen: () -> Unit): SettingEntry {
         module = SettingModule.GENERAL,
         group = "工具与诊断",
         keywords = "日志 报告 反馈 导出 ZIP export diagnostic compatibility",
-        icon = MiuixIcons.Symbol.Report.toImageVector(),
+        icon = MiuixIcons.Symbol.Feedback1.toImageVector(),
         open = onOpen,
         content = { enabled ->
             top.yukonga.miuix.kmp.preference.ArrowPreference(

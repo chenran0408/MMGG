@@ -14,13 +14,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Activity
+import top.yukonga.miuix.kmp.icon.symbol.Feedback1
+import top.yukonga.miuix.kmp.icon.symbol.Help
 import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Lock
+import top.yukonga.miuix.kmp.icon.symbol.Power
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.icon.symbol.Update
-import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.icon.symbol.Search
 
 internal fun diagnosticImpact(snapshot: ActivationSnapshot?, status: ActivationPresentation): String? {
     if (snapshot == null || status.overallState == ActivationState.CHECKING) return null
@@ -64,16 +67,17 @@ internal fun ActivationDiagnosticsPage(
         },
     ) {
         item("diagnostics-summary") {
-            SmallTitle("功能状态")
+            SettingsSectionTitle("功能状态", MiuixIcons.Symbol.Activity.toImageVector())
             AppCard(Modifier.nextCard()) {
                 BasicComponent(
                     title = presentation.diagnosticsTitle,
+                    startAction = { SettingsIcon(MiuixIcons.Symbol.Activity.toImageVector()) },
                     summary = diagnosticImpact(snapshot, presentation),
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 )
                 SettingsNavigationPreference(
                     title = if (monitor.refreshing) "正在检查…" else "重新检查",
-                    icon = MiuixIcons.Symbol.Update.toImageVector(),
+                    icon = MiuixIcons.Symbol.Search.toImageVector(),
                     enabled = !monitor.refreshing,
                     onClick = monitor.refresh,
                 )
@@ -94,7 +98,7 @@ internal fun ActivationDiagnosticsPage(
             }
         }
         item("diagnostics-reload") {
-            SmallTitle("重载与重启")
+            SettingsSectionTitle("重载与重启", MiuixIcons.Symbol.Refresh.toImageVector())
             AppCard(Modifier.nextCard()) {
                 SettingsNavigationPreference(
                     title = RuntimeAction.ReloadApps.title,
@@ -104,7 +108,7 @@ internal fun ActivationDiagnosticsPage(
                 )
                 SettingsNavigationPreference(
                     title = RuntimeAction.Android.title,
-                    icon = MiuixIcons.Symbol.Update.toImageVector(),
+                    icon = MiuixIcons.Symbol.Power.toImageVector(),
                     onClick = { runtimeAction = RuntimeAction.Android },
                 )
             }
@@ -113,11 +117,11 @@ internal fun ActivationDiagnosticsPage(
             SimpleDiagnosticSection("Root 状态", presentation.rootRows)
         }
         item("diagnostics-actions") {
-            SmallTitle("处理入口")
+            SettingsSectionTitle("处理入口", MiuixIcons.Symbol.Help.toImageVector())
             AppCard(Modifier.nextCard()) {
                 SettingsNavigationPreference(
                     title = "问题反馈与诊断",
-                    icon = MiuixIcons.Symbol.Report.toImageVector(),
+                    icon = MiuixIcons.Symbol.Feedback1.toImageVector(),
                     onClick = onOpenProblemDiagnostics,
                 )
             }
@@ -132,7 +136,7 @@ private fun SimpleDiagnosticSection(
     onClick: (() -> Unit)? = null,
 ) {
     if (rows.isEmpty()) return
-    SmallTitle(title)
+    SettingsSectionTitle(title, MiuixIcons.Symbol.Info.toImageVector())
     AppCard(Modifier.nextCard()) {
         rows.forEach { (name, detail) ->
             if (onClick == null) {
@@ -145,7 +149,7 @@ private fun SimpleDiagnosticSection(
                 SettingsNavigationPreference(
                     title = name,
                     summary = detail,
-                    icon = MiuixIcons.Symbol.Info.toImageVector(),
+                    icon = MiuixIcons.Symbol.Lock.toImageVector(),
                     onClick = onClick,
                 )
             }

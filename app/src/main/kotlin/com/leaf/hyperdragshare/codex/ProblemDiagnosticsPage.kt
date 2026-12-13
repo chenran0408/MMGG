@@ -29,11 +29,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.icon.symbol.Help
-import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.icon.symbol.Compress
+import top.yukonga.miuix.kmp.icon.symbol.Feedback1
+import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.Messages
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import java.io.File
@@ -219,10 +222,11 @@ internal fun ProblemDiagnosticsPage(
         onBack = onBack,
     ) {
         item("problem-diagnostics-export") {
-            SmallTitle("诊断包")
+            SettingsSectionTitle("诊断包", MiuixIcons.Symbol.Compress.toImageVector())
             AppCard(Modifier.nextCard()) {
                 ArrowPreference(
                     title = "导出诊断 ZIP",
+                    startAction = { SettingsIcon(MiuixIcons.Symbol.FileDownloads.toImageVector(), phase == null) },
                     summary = diagnosticModeSummary(fullDiagnostics),
                     enabled = phase == null,
                     onClick = {
@@ -263,10 +267,11 @@ internal fun ProblemDiagnosticsPage(
             }
         }
         item("problem-diagnostics-full-mode") {
-            SmallTitle("导出选项")
+            SettingsSectionTitle("导出选项", MiuixIcons.Symbol.Tune.toImageVector())
             AppCard(Modifier.nextCard()) {
                 SwitchPreference(
                     title = "完整诊断模式",
+                    startAction = { SettingsIcon(MiuixIcons.Symbol.Log1.toImageVector(), phase == null) },
                     summary = "导出时保留正文和操作细节。两种模式都保留堆栈和异常信息。",
                     enabled = phase == null,
                     checked = fullDiagnostics,
@@ -278,12 +283,12 @@ internal fun ProblemDiagnosticsPage(
             }
         }
         item("problem-diagnostics-feedback") {
-            SmallTitle("反馈")
+            SettingsSectionTitle("反馈", MiuixIcons.Symbol.Messages.toImageVector())
             AppCard(Modifier.nextCard()) {
                 SettingsNavigationPreference(
                     title = "在 GitHub 提交问题",
                     summary = "提交前可附上刚导出的诊断 ZIP",
-                    icon = MiuixIcons.Symbol.Help.toImageVector(),
+                    icon = MiuixIcons.Symbol.Feedback1.toImageVector(),
                     onClick = {
                         val issue = Uri.parse("https://github.com/chenran0408/MMGG/issues/new")
                             .buildUpon()
