@@ -152,6 +152,8 @@ public final class DragShareSettings {
     private static final String KEY_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS =
             "two_finger_long_press_timeout_millis";
     private static final String KEY_SINGLE_FINGER_DRAG_ENABLED = "single_finger_drag_enabled";
+    private static final String KEY_PRESS_OCR_ENGINE = "press_ocr_engine";
+    private static final boolean DEFAULT_PRESS_OCR_ENGINE = false;
     private static final String KEY_TWO_FINGER_BIGBANG_ENABLED = "two_finger_bigbang_enabled";
     private static final String KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE =
             "disable_single_finger_in_landscape";
@@ -187,6 +189,8 @@ public final class DragShareSettings {
     public final int accessibilityLongPressTimeoutMillis;
     public final int twoFingerLongPressTimeoutMillis;
     public final boolean singleFingerDragEnabled;
+    /** Press text via root screenshot + OCR instead of the UiAutomation node tree. */
+    public final boolean pressOcrEngine;
     public final boolean twoFingerBigBangEnabled;
     public final boolean disableSingleFingerInLandscape;
     public final int accessibilityRecognitionSensitivityPercent;
@@ -658,7 +662,8 @@ public final class DragShareSettings {
             Set<String> manualGamePackages) {
         this(colorMode, uiStyle, edgeTriggerDp, scrollSpeedDpPerSecond, blockBackgroundScroll, textSharingEnabled, imageSharingEnabled, simpleMenuPosition, simpleMenuOpacityPercent, simpleMenuCornerRadiusDp, simpleMenuEdgeDistanceDp, iconOpacityPercent, closeMenuWhenPointerLeaves, hiddenTargetKeys, targetOrder, contentCaptureMode, accessibilityLandscapeRecognitionEnabled, accessibilityBlacklistedPackages, accessibilityLongPressTimeoutMillis, accessibilityRecognitionSensitivityPercent, modernBlurRadiusDp, modernGlassOpacityPercent, logLevel, logDestination, pauseAutomaticInGames, manualGamePackages,
                 DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
-                true, true, DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE, true, true);
+                true, true, DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE, true, true,
+                DEFAULT_PRESS_OCR_ENGINE);
     }
 
     public DragShareSettings(
@@ -693,7 +698,9 @@ public final class DragShareSettings {
             boolean twoFingerBigBangEnabled,
             boolean disableSingleFingerInLandscape,
             boolean modernNativeGlassEnabled,
-            boolean stashIslandEnabled) {
+            boolean stashIslandEnabled,
+            boolean pressOcrEngine) {
+        this.pressOcrEngine = pressOcrEngine;
         this.stashIslandEnabled = stashIslandEnabled;
         this.modernNativeGlassEnabled = modernNativeGlassEnabled;
         this.colorMode = colorMode == COLOR_DARK || colorMode == COLOR_SYSTEM
@@ -808,6 +815,7 @@ public final class DragShareSettings {
         private boolean singleFingerDragEnabled;
         private boolean twoFingerBigBangEnabled;
         private boolean disableSingleFingerInLandscape;
+        private boolean pressOcrEngine;
         private int accessibilityRecognitionSensitivityPercent;
         private int logLevel;
         private int logDestination;
@@ -843,6 +851,7 @@ public final class DragShareSettings {
             singleFingerDragEnabled = source.singleFingerDragEnabled;
             twoFingerBigBangEnabled = source.twoFingerBigBangEnabled;
             disableSingleFingerInLandscape = source.disableSingleFingerInLandscape;
+            pressOcrEngine = source.pressOcrEngine;
             accessibilityRecognitionSensitivityPercent =
                     source.accessibilityRecognitionSensitivityPercent;
             logLevel = source.logLevel;
@@ -926,6 +935,11 @@ public final class DragShareSettings {
 
         public Builder setStashIslandEnabled(boolean value) {
             stashIslandEnabled = value;
+            return this;
+        }
+
+        public Builder setPressOcrEngine(boolean value) {
+            pressOcrEngine = value;
             return this;
         }
 
@@ -1049,7 +1063,8 @@ public final class DragShareSettings {
                     manualGamePackages,
                     twoFingerLongPressTimeoutMillis,
                     singleFingerDragEnabled, twoFingerBigBangEnabled,
-                    disableSingleFingerInLandscape, modernNativeGlassEnabled, stashIslandEnabled);
+                    disableSingleFingerInLandscape, modernNativeGlassEnabled, stashIslandEnabled,
+                    pressOcrEngine);
         }
     }
 
@@ -1159,7 +1174,8 @@ public final class DragShareSettings {
                 preferences.getBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                         DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE),
                 preferences.getBoolean(KEY_MODERN_NATIVE_GLASS, true),
-                preferences.getBoolean(KEY_STASH_ISLAND, true));
+                preferences.getBoolean(KEY_STASH_ISLAND, true),
+                preferences.getBoolean(KEY_PRESS_OCR_ENGINE, DEFAULT_PRESS_OCR_ENGINE));
     }
 
     /** Export-only switch; not part of the provider settings bundle or hooked processes. */
@@ -1197,6 +1213,7 @@ public final class DragShareSettings {
                 .putInt(KEY_ICON_OPACITY, iconOpacityPercent)
                 .putInt(KEY_MODERN_BLUR_RADIUS, modernBlurRadiusDp)
                 .putBoolean(KEY_STASH_ISLAND, stashIslandEnabled)
+                .putBoolean(KEY_PRESS_OCR_ENGINE, pressOcrEngine)
                 .putBoolean(KEY_MODERN_NATIVE_GLASS, modernNativeGlassEnabled)
                 .putInt(KEY_MODERN_GLASS_OPACITY, modernGlassOpacityPercent)
                 .putBoolean(
@@ -1275,6 +1292,7 @@ public final class DragShareSettings {
         result.putInt(KEY_ICON_OPACITY, iconOpacityPercent);
         result.putInt(KEY_MODERN_BLUR_RADIUS, modernBlurRadiusDp);
         result.putBoolean(KEY_STASH_ISLAND, stashIslandEnabled);
+        result.putBoolean(KEY_PRESS_OCR_ENGINE, pressOcrEngine);
         result.putBoolean(KEY_MODERN_NATIVE_GLASS, modernNativeGlassEnabled);
         result.putInt(KEY_MODERN_GLASS_OPACITY, modernGlassOpacityPercent);
         result.putBoolean(KEY_CLOSE_MENU_WHEN_POINTER_LEAVES, closeMenuWhenPointerLeaves);
@@ -1302,6 +1320,7 @@ public final class DragShareSettings {
         result.putBoolean(KEY_TWO_FINGER_BIGBANG_ENABLED, twoFingerBigBangEnabled);
         result.putBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                 disableSingleFingerInLandscape);
+        result.putBoolean(KEY_PRESS_OCR_ENGINE, pressOcrEngine);
         return result;
     }
 
@@ -1389,7 +1408,8 @@ public final class DragShareSettings {
                 bundle.getBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                         DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE),
                 bundle.getBoolean(KEY_MODERN_NATIVE_GLASS, true),
-                bundle.getBoolean(KEY_STASH_ISLAND, true));
+                bundle.getBoolean(KEY_STASH_ISLAND, true),
+                bundle.getBoolean(KEY_PRESS_OCR_ENGINE, DEFAULT_PRESS_OCR_ENGINE));
     }
 
     public boolean isDarkTheme(Context context) {

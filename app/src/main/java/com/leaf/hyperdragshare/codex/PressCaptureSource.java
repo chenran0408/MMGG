@@ -2,6 +2,7 @@ package com.leaf.hyperdragshare.codex;
 
 import android.app.KeyguardManager;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -58,12 +59,13 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
     private String readerAttemptId = "-";
     private IBinder.DeathRecipient leaseDeath;
     private final Runnable readerRetry = () -> {
-        if (stopped || nodeSession != null) return;
+        if (stopped || ocrEngine() || nodeSession != null) return;
         DragShareLog.i(TAG, "press reader retry started");
         openReader();
     };
     private final PressOcrFlow pressOcr = new PressOcrFlow(this);
     private OcrRequest activeOcrRequest;
+    private AicrOcrClient.Request pressOcrRequest;
     private volatile long generation;
     private volatile boolean pointerDown;
     private volatile long downTime = -1L;
@@ -210,6 +212,13 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
 
     /** Start a lease attempt on the serial worker; death-triggered attempts start immediately. */
     private void openReader() {
+        if (ocrEngine()) {
+            readerOpening = false;
+            readerRetryDelayMs = 0L;
+            readerFailureShown = false;
+            ModuleActivation.reportPressReader(context, true, "ocr");
+            return;
+        }
         if (stopped || nodeSession != null || readerOpening) return;
         readerOpening = true;
         String attemptId = RootConnectionDiagnostics.newAttempt();
@@ -282,6 +291,30 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         } else if (pressConfigurationChanged) {
             if (Looper.myLooper() == Looper.getMainLooper()) cancelUnconfirmedPressCandidate();
             else main.post(this::cancelUnconfirmedPressCandidate);
+        }
+        if (previous.pressOcrEngine != updated.pressOcrEngine) main.post(this::applyPressEngine);
+    }
+
+    /** Swaps the press engine at runtime so the user can compare both without a restart. */
+    private void applyPressEngine() {
+        if (stopped) return;
+        if (ocrEngine()) {
+            cancelGesture();
+            main.removeCallbacks(readerRetry);
+            SharedRootNodeCapture.Connection session = nodeSession;
+            nodeSession = null;
+            if (session != null) {
+                recordRootEvent(session.connectionAttemptId(), "release", -1L);
+                session.unlinkFromDeath(leaseDeath);
+                session.close();
+            }
+            leaseDeath = null;
+            readerOpening = false;
+            ModuleActivation.reportPressReader(context, true, "ocr");
+            DragShareLog.i(TAG, "press engine switched to screenshot OCR");
+        } else {
+            DragShareLog.i(TAG, "press engine switched back to UiAutomation nodes");
+            openReader();
         }
     }
 
@@ -665,7 +698,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
     private boolean allowed() {
         // Capture still requires its Root lease; touch can come from the MIUI
         // fallback while the evdev reader is unavailable.
-        return !stopped && nodeSession != null
+        return !stopped && (nodeSession != null || ocrEngine())
                 && (settings.isSharingEnabled(false) || settings.isSharingEnabled(true))
                 && controller.canContinuePress(downTime)
                 && context.getSystemService(PowerManager.class).isInteractive()
@@ -753,6 +786,10 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
     }
 
     private void lookup() {
+        if (ocrEngine()) {
+            lookupViaOcr();
+            return;
+        }
         SharedRootNodeCapture.Connection session = nodeSession;
         if (session == null) {
             cancelGesture();
@@ -882,6 +919,101 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                 DragShareLog.i(TAG, "press lookup stopped");
             }
         });
+    }
+
+    private boolean ocrEngine() {
+        DragShareSettings current = settings;
+        return current != null && current.pressOcrEngine;
+    }
+
+    /** Root screenshot + AICR OCR; no UiAutomation registration is taken. */
+    private void lookupViaOcr() {
+        if (lookupRunning) return;
+        lookupRunning = true;
+        long request = generation;
+        long requestDownTime = downTime;
+        float x = downX, y = downY;
+        boolean earlyCapture = !detector.isFired();
+        logTiming("capture_start", requestDownTime, "engine=ocr early=" + earlyCapture);
+        worker.execute(() -> {
+            long started = SystemClock.elapsedRealtime();
+            Bitmap screenshot = null;
+            Bitmap crop = null;
+            try {
+                screenshot = new RootScreenshotter().capture();
+                float density = context.getResources().getDisplayMetrics().density;
+                int half = Math.round(130 * density);
+                int left = Math.max(0, Math.min(Math.round(x) - half, screenshot.getWidth() - 1));
+                int top = Math.max(0, Math.min(Math.round(y) - half, screenshot.getHeight() - 1));
+                int width = Math.min(screenshot.getWidth() - left, half * 2);
+                int height = Math.min(screenshot.getHeight() - top, half * 2);
+                crop = Bitmap.createBitmap(screenshot, left, top, width, height);
+                Bitmap pressCrop = crop;
+                long captureMs = SystemClock.elapsedRealtime() - started;
+                main.post(() -> recognizeOcrCrop(pressCrop, request, requestDownTime, captureMs));
+            } catch (IOException | RuntimeException error) {
+                if (crop != null) crop.recycle();
+                String reason = error.getMessage();
+                DragShareLog.w(TAG, "press ocr capture failed error=" + error.getClass().getSimpleName());
+                main.post(() -> {
+                    if (request != generation || stopped) return;
+                    lookupRunning = false;
+                    if (detector.isFired()) showFailure("截屏取词失败：" + reason);
+                    cancelGesture();
+                });
+            } finally {
+                if (screenshot != null) screenshot.recycle();
+            }
+        });
+    }
+
+    private void recognizeOcrCrop(Bitmap crop, long request, long requestDownTime, long captureMs) {
+        if (request != generation || stopped) {
+            crop.recycle();
+            return;
+        }
+        long ocrStarted = SystemClock.elapsedRealtime();
+        DragShareLog.i(TAG, "press ocr capture elapsed_ms=" + captureMs);
+        pressOcrRequest = AicrOcrClient.recognize(context, crop, (text, error) -> {
+            pressOcrRequest = null;
+            crop.recycle();
+            long ocrMs = SystemClock.elapsedRealtime() - ocrStarted;
+            if (request != generation || stopped) return;
+            DragShareLog.i(TAG, "press ocr result ocr_ms=" + ocrMs
+                    + " total_ms=" + (captureMs + ocrMs)
+                    + " text=" + (text == null ? "none" : "present"));
+            if (error != null || text == null || text.trim().isEmpty()) {
+                lookupRunning = false;
+                if (detector.isFired()) showFailure("这里没有可提取的文字");
+                cancelGesture();
+                return;
+            }
+            acceptOcrContent(CapturedContent.text(text, "", null), request, requestDownTime);
+        });
+    }
+
+    private void acceptOcrContent(CapturedContent content, long request, long requestDownTime) {
+        lookupRunning = false;
+        controlCheckComplete = true;
+        if (content == null || request != generation || stopped) {
+            recycle(content);
+            cancelGesture();
+            return;
+        }
+        checkedSource = content.sourcePackage;
+        cached = content;
+        if (singleFingerSuppressed()) {
+            schedule();
+            return;
+        }
+        controller.notePressDiagnostics(requestDownTime, content.sourcePackage,
+                detector.isFired() ? "ARMED" : "PENDING", "ocr_capture_available");
+        if (released) {
+            if (releaseMode != PressReleaseMode.Mode.NONE) display();
+            else cancelGesture();
+        } else if (detector.isFired()) {
+            routeConfirmedContentIfReady();
+        } else schedule();
     }
 
     private boolean captureResultStillOwned(long requestDownTime) {
@@ -1189,6 +1321,10 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
             }
             twoFingerContactSequence = false;
             main.removeCallbacks(readerRetry);
+            if (pressOcrRequest != null) {
+                pressOcrRequest.cancel();
+                pressOcrRequest = null;
+            }
             cancelGesture();
             SharedRootNodeCapture.Connection session = nodeSession;
             nodeSession = null;

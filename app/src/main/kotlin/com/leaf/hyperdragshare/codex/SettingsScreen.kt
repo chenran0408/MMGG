@@ -503,6 +503,18 @@ internal fun portalSettingEntries(
             enabled = enabled,
         )
     }
+    row("drag.pressOcrEngine", "截屏 OCR 取词", SettingModule.PORTAL, "触发与识别",
+        summary = "不占用系统无障碍注册位，改用 root 截图识别；切换后可对比两者延时",
+        keywords = "取词 引擎 OCR 截图 无障碍 UiAutomation GKD 延时 速度",
+    ) { title, summary, enabled ->
+        SwitchPreference(
+            title = title,
+            summary = summary,
+            checked = settings.pressOcrEngine,
+            onCheckedChange = { ocr -> persist { _ -> setPressOcrEngine(ocr) } },
+            enabled = enabled,
+        )
+    }
     entries += pressEntries.single { it.id == "press.dual" }
     row("drag.twoFingerLongPressTimeout", "双指分词确认时间", SettingModule.PORTAL, "触发与识别",
         icon = MiuixIcons.Symbol.Timer.toImageVector(),
