@@ -71,6 +71,12 @@ final class RootNodeCaptureClient {
 
     static Session open(Context context, String attemptId, HelperProcessLauncher launcher)
             throws IOException, InterruptedException {
+        return open(context, attemptId, launcher, true);
+    }
+
+    private static Session open(Context context, String attemptId, HelperProcessLauncher launcher,
+                                boolean allowReclaim)
+            throws IOException, InterruptedException {
         long started = android.os.SystemClock.elapsedRealtime();
         String operation = RootConnectionDiagnostics.validAttempt(attemptId)
                 ? attemptId : RootConnectionDiagnostics.newAttempt();
@@ -103,6 +109,15 @@ final class RootNodeCaptureClient {
                 JSONObject startup = session.awaitResponse();
                 if (!startup.getBoolean("ready")) {
                     String failureCode = startupFailureCode(startup);
+                    if ("already_registered".equals(failureCode) && allowReclaim) {
+                        // A helper orphaned by an earlier process keeps the single UiAutomation slot.
+                        // Only our own helper class is reclaimed, never another app's session.
+                        RootConnectionDiagnostics.event(operation, "slot_reclaim");
+                        OperationTrace.event(operation, "uiautomation_connect", "slot_reclaim");
+                        session.close();
+                        reclaimStaleHelper(launcher);
+                        return open(context, attemptId, launcher, false);
+                    }
                     RootConnectionDiagnostics.event(operation, failureCode);
                     OperationTrace.event(operation, "uiautomation_connect", failureCode);
                     outcomeLogged = true;
@@ -134,6 +149,25 @@ final class RootNodeCaptureClient {
             }
             throw error;
         }
+    }
+
+    /** Kill only this module's leftover app_process helper, then let the slot clear. */
+    private static void reclaimStaleHelper(HelperProcessLauncher launcher) {
+        try {
+            launcher.start(staleHelperCommand()).waitFor();
+            // The framework drops the UiAutomation registration as soon as the helper exits.
+            Thread.sleep(300L);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException error) {
+            DragShareLog.w(TAG, "Cannot reclaim a stale Root helper: " + error.getClass().getSimpleName());
+        }
+    }
+
+    static String staleHelperCommand() {
+        String name = RootNodeCaptureMain.class.getName();
+        // The bracket stops pkill from matching the su -c command line that carries the pattern.
+        return "pkill -f '[" + name.charAt(0) + "]" + name.substring(1) + "'";
     }
 
     static String startupFailureCode(JSONObject startup) {

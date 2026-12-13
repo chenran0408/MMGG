@@ -168,7 +168,10 @@ public final class RootNodeCaptureClientTest {
         String failedAttempt = RootConnectionDiagnostics.newAttempt();
         try {
             RootNodeCaptureClient.open(context, failedAttempt,
-                    command -> { starts.incrementAndGet(); return new FakeProcess(OCCUPIED); });
+                    command -> {
+                        if (!command.contains("pkill")) starts.incrementAndGet();
+                        return new FakeProcess(OCCUPIED);
+                    });
             fail("Expected the occupied helper to fail");
         } catch (IOException expected) {
             assertTrue(expected.getMessage().contains("其他自动化会话占用"));
@@ -179,7 +182,8 @@ public final class RootNodeCaptureClientTest {
         recovered.close();
         recovered.close();
 
-        assertEquals(2, starts.get());
+        // Occupied, the single reclaim retry, then the recovered helper.
+        assertEquals(3, starts.get());
         String summary = RootConnectionDiagnostics.summary();
         assertTrue(summary.contains("outcome=helper_start_failed"));
         assertTrue(summary.contains("outcome=connect_success"));
@@ -242,6 +246,26 @@ public final class RootNodeCaptureClientTest {
         assertTrue(summary.contains("attempt=" + attempt + " proc=portal-process outcome=portal_root_unknown"));
         assertFalse(summary.contains("authorization="));
         assertFalse(summary.contains("su -c"));
+    }
+
+    @Test public void occupiedSlotReclaimsOurOwnHelperOnceThenRetries() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        String attempt = RootConnectionDiagnostics.newAttempt();
+        AtomicInteger starts = new AtomicInteger();
+        AtomicInteger reclaims = new AtomicInteger();
+        try (RootNodeCaptureClient.Session session = RootNodeCaptureClient.open(context, attempt, command -> {
+            if (command.contains("pkill")) {
+                assertTrue(command.contains("]" + RootNodeCaptureMain.class.getName().substring(1)));
+                reclaims.incrementAndGet();
+                return new FakeProcess("");
+            }
+            return new FakeProcess(starts.getAndIncrement() == 0 ? OCCUPIED : READY);
+        })) {
+            assertNotNull(session);
+        }
+        assertEquals(1, reclaims.get());
+        // One occupied helper plus its single retry.
+        assertEquals(2, starts.get());
     }
 
     private static void assertStartupFailure(Context context, String attempt,
