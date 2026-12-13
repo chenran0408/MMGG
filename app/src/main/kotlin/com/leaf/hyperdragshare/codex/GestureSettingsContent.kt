@@ -62,7 +62,7 @@ internal fun gestureSettingEntries(
     val prefs = remember(store) { store.preferences() }
     val revision = remember(store) { mutableIntStateOf(0) }
     val localValues = remember(store) { mutableStateMapOf<String, Any>() }
-    val sliderPreviewValues = remember(store) { mutableStateMapOf<String, Float>() }
+
     val previewOverlay = remember(context.applicationContext) {
         BottomCornerPreviewOverlay(context.applicationContext)
     }
@@ -78,35 +78,31 @@ internal fun gestureSettingEntries(
     }
     val scheme = MiuixTheme.colorScheme
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val bottomOrientationKey = if (landscape) C.KEY_BOTTOM_LANDSCAPE_ENABLED else C.KEY_BOTTOM_PORTRAIT_ENABLED
-    val bottomOrientationDefault = if (landscape) C.DEFAULT_BOTTOM_LANDSCAPE_ENABLED else C.DEFAULT_BOTTOM_PORTRAIT_ENABLED
+    fun savedZone() = BottomCornerTriggerDraft(
+        prefs.getInt(C.KEY_HOT_WIDTH_PERCENT, C.DEFAULT_HOT_WIDTH_PERCENT),
+        prefs.getInt(C.KEY_HOT_HEIGHT_PERCENT, C.DEFAULT_HOT_HEIGHT_PERCENT),
+        prefs.getInt(C.KEY_HOT_BOTTOM_GAP_DP, C.DEFAULT_HOT_BOTTOM_GAP_DP),
+        prefs.getInt(C.KEY_TRIGGER_PERCENT, C.DEFAULT_TRIGGER_PERCENT),
+        prefs.getBoolean(C.KEY_BOTTOM_LEFT_ENABLED, C.DEFAULT_BOTTOM_LEFT_ENABLED),
+        prefs.getBoolean(C.KEY_BOTTOM_RIGHT_ENABLED, C.DEFAULT_BOTTOM_RIGHT_ENABLED),
+    )
+    var zone by androidx.compose.runtime.saveable.rememberSaveable(previewPageActive, stateSaver = zoneSaver) { mutableStateOf(savedZone()) }
+    fun directionEnabled(horizontal: Boolean): Boolean {
+        val key = if (horizontal) C.KEY_BOTTOM_LANDSCAPE_ENABLED else C.KEY_BOTTOM_PORTRAIT_ENABLED
+        return gesturesEnabled && ((localValues[key] as? Boolean) ?: prefs.getBoolean(key,
+            if (horizontal) C.DEFAULT_BOTTOM_LANDSCAPE_ENABLED else C.DEFAULT_BOTTOM_PORTRAIT_ENABLED))
+    }
     fun previewData() = BottomCornerPreviewOverlay.PreviewData(
-        hotWidthPercent = (sliderPreviewValues[C.KEY_HOT_WIDTH_PERCENT]
-            ?: ((localValues[C.KEY_HOT_WIDTH_PERCENT] as? Int)
-                ?: prefs.getInt(C.KEY_HOT_WIDTH_PERCENT, C.DEFAULT_HOT_WIDTH_PERCENT)).toFloat()).toInt(),
-        hotHeightPercent = (sliderPreviewValues[C.KEY_HOT_HEIGHT_PERCENT]
-            ?: ((localValues[C.KEY_HOT_HEIGHT_PERCENT] as? Int)
-                ?: prefs.getInt(C.KEY_HOT_HEIGHT_PERCENT, C.DEFAULT_HOT_HEIGHT_PERCENT)).toFloat()).toInt(),
-        bottomGapDp = (sliderPreviewValues[C.KEY_HOT_BOTTOM_GAP_DP]
-            ?: ((localValues[C.KEY_HOT_BOTTOM_GAP_DP] as? Int)
-                ?: prefs.getInt(C.KEY_HOT_BOTTOM_GAP_DP, C.DEFAULT_HOT_BOTTOM_GAP_DP)).toFloat()).toInt(),
-        fanDistancePercent = (sliderPreviewValues[C.KEY_TRIGGER_PERCENT]
-            ?: ((localValues[C.KEY_TRIGGER_PERCENT] as? Int)
-                ?: prefs.getInt(C.KEY_TRIGGER_PERCENT, C.DEFAULT_TRIGGER_PERCENT)).toFloat()).toInt(),
-        leftCornerEnabled = ((localValues[C.KEY_BOTTOM_LEFT_ENABLED] as? Boolean)
-            ?: prefs.getBoolean(C.KEY_BOTTOM_LEFT_ENABLED, C.DEFAULT_BOTTOM_LEFT_ENABLED))
-            && ((localValues[bottomOrientationKey] as? Boolean)
-                ?: prefs.getBoolean(bottomOrientationKey, bottomOrientationDefault)),
-        rightCornerEnabled = ((localValues[C.KEY_BOTTOM_RIGHT_ENABLED] as? Boolean)
-            ?: prefs.getBoolean(C.KEY_BOTTOM_RIGHT_ENABLED, C.DEFAULT_BOTTOM_RIGHT_ENABLED))
-            && ((localValues[bottomOrientationKey] as? Boolean)
-                ?: prefs.getBoolean(bottomOrientationKey, bottomOrientationDefault)),
-        primaryColor = scheme.primary.toArgb(),
-        surfaceColor = scheme.surfaceContainer.toArgb(),
-        textColor = scheme.onSurface.toArgb(),
+        hotWidthPercent = zone.width, hotHeightPercent = zone.height, bottomGapDp = zone.gap,
+        fanDistancePercent = zone.distance, leftCornerEnabled = zone.left && directionEnabled(landscape),
+        rightCornerEnabled = zone.right && directionEnabled(landscape), primaryColor = scheme.primary.toArgb(),
+        surfaceColor = scheme.surfaceContainer.toArgb(), textColor = scheme.onSurface.toArgb(),
         mutedColor = scheme.onSurfaceVariantSummary.toArgb(),
     )
-    if (previewVisible) previewOverlay.update(previewData())
+    if (previewVisible) {
+        val data = previewData()
+        androidx.compose.runtime.SideEffect { previewOverlay.update(data) }
+    }
     val startPreview: () -> Unit = {
         if (previewPageActive && previewOverlay.show(previewData())) previewVisible = true
         else Toast.makeText(context, "请先允许 MMGG 显示悬浮窗，再开始屏幕预览。", Toast.LENGTH_LONG).show()
@@ -261,7 +257,7 @@ internal fun gestureSettingEntries(
 
     fun slider(title: String, key: String, min: Int, max: Int, suffix: String, speedMultiplier: Boolean = false) {
         register(key, title, if (speedMultiplier) "调整任务拖动速度" else "范围 $min–$max$suffix") { enabled ->
-            GestureSliderPreference(context, store, prefs, localValues, sliderPreviewValues,
+            GestureSliderPreference(context, store, prefs, localValues,
                 revision, key, title, min, max, suffix, speedMultiplier, enabled)
         }
     }
@@ -298,8 +294,43 @@ internal fun gestureSettingEntries(
     bool("强制圆形图标", "", C.KEY_FORCE_CIRCULAR_ICONS, C.DEFAULT_FORCE_CIRCULAR_ICONS)
     chooser("图标旋转形变", listOf("关闭", "轻微", "标准", "明显"), C.KEY_SELECTION_TRANSFORM_LEVEL, C.DEFAULT_SELECTION_TRANSFORM_LEVEL)
     currentGroup = "底角触发"
-    bool("左底角触发", "", C.KEY_BOTTOM_LEFT_ENABLED, C.DEFAULT_BOTTOM_LEFT_ENABLED)
-    bool("右底角触发", "", C.KEY_BOTTOM_RIGHT_ENABLED, C.DEFAULT_BOTTOM_RIGHT_ENABLED)
+    register("bottom_corner_preview", "触发范围预览", "拖动调整底角热区", MiuixIcons.Symbol.Show.toImageVector()) { enabled ->
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            BottomCornerTriggerEditor(zone, directionEnabled(false), directionEnabled(true)) { zone = it }
+            TextButton(text = if (previewVisible) "结束屏幕预览" else "全屏实际尺寸预览", enabled = previewPageActive && enabled,
+                onClick = if (previewVisible) stopPreview else startPreview)
+        }
+    }
+    register(C.KEY_BOTTOM_LEFT_ENABLED, "左底角触发", "") { enabled ->
+        SwitchPreference(title = "左底角触发", enabled = enabled, checked = zone.left, onCheckedChange = { zone = zone.copy(left = it) })
+    }
+    register(C.KEY_BOTTOM_RIGHT_ENABLED, "右底角触发", "") { enabled ->
+        SwitchPreference(title = "右底角触发", enabled = enabled, checked = zone.right, onCheckedChange = { zone = zone.copy(right = it) })
+    }
+    fun zoneSlider(key: String, title: String, min: Int, max: Int, value: () -> Int, change: (Int) -> Unit) {
+        val unit = if (key == C.KEY_HOT_BOTTOM_GAP_DP) " dp" else "%"
+        register(key, title, "范围 $min–$max$unit") { enabled ->
+            SliderPreference(title = title, enabled = enabled, value = value().toFloat(), valueText = "${value()}$unit",
+                valueRange = min.toFloat()..max.toFloat(), steps = max-min-1, onValueChange = { change(Math.round(it)) }, onValueChangeFinished = {})
+        }
+    }
+    zoneSlider(C.KEY_HOT_WIDTH_PERCENT, "触发区宽度", 5, 20, { zone.width }) { zone = zone.copy(width = it) }
+    zoneSlider(C.KEY_HOT_HEIGHT_PERCENT, "触发区高度", 3, C.MAX_HOT_HEIGHT_PERCENT, { zone.height }) { zone = zone.copy(height = it) }
+    zoneSlider(C.KEY_HOT_BOTTOM_GAP_DP, "触发区距屏幕底边", C.MIN_HOT_BOTTOM_GAP_DP, C.MAX_HOT_BOTTOM_GAP_DP, { zone.gap }) { zone = zone.copy(gap = it) }
+    zoneSlider(C.KEY_TRIGGER_PERCENT, "一段扇形距离", 6, 24, { zone.distance }) { zone = zone.copy(distance = it) }
+    register("bottom_zone_save", "保存触发范围", "") { enabled ->
+        val pending = LocalGesturesRestartPending.current
+        val dirty = zone != savedZone()
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            TextButton(text = "取消", modifier = Modifier.weight(1f), onClick = { zone = savedZone(); stopPreview() })
+            TextButton(text = "保存触发范围", modifier = Modifier.weight(1f), enabled = enabled && dirty, onClick = {
+                store.setBottomCornerZone(zone.width, zone.height, zone.gap, zone.distance, zone.left, zone.right)
+                revision.intValue++
+                stopPreview()
+                showGestureConfigSaved(context, pending)
+            })
+        }
+    }
     bool("竖屏底角手势", "", C.KEY_BOTTOM_PORTRAIT_ENABLED, C.DEFAULT_BOTTOM_PORTRAIT_ENABLED)
     bool("横屏底角手势", "", C.KEY_BOTTOM_LANDSCAPE_ENABLED, C.DEFAULT_BOTTOM_LANDSCAPE_ENABLED)
     bool("竖屏二段蜂巢", "底角扇形外继续上滑打开蜂巢", C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED, C.DEFAULT_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED)
@@ -310,19 +341,7 @@ internal fun gestureSettingEntries(
     bool("竖屏蜂巢以小窗启动", "", C.KEY_BOTTOM_PORTRAIT_HONEYCOMB_FREEFORM, C.DEFAULT_BOTTOM_PORTRAIT_HONEYCOMB_FREEFORM)
     bool("横屏蜂巢以小窗启动", "", C.KEY_BOTTOM_LANDSCAPE_HONEYCOMB_FREEFORM, C.DEFAULT_BOTTOM_LANDSCAPE_HONEYCOMB_FREEFORM)
     currentGroup = "底角触发"
-    slider("触发区宽度", C.KEY_HOT_WIDTH_PERCENT, 5, 20, "%")
-    slider("触发区高度", C.KEY_HOT_HEIGHT_PERCENT, 3, C.MAX_HOT_HEIGHT_PERCENT, "%")
-    slider("触发区距屏幕底边", C.KEY_HOT_BOTTOM_GAP_DP,
-        C.MIN_HOT_BOTTOM_GAP_DP, C.MAX_HOT_BOTTOM_GAP_DP, " dp")
-    slider("一段扇形距离", C.KEY_TRIGGER_PERCENT, 6, 24, "%")
-    register("bottom_corner_preview", "触发范围预览", "实时查看底角触发范围与扇形距离", MiuixIcons.Symbol.Show.toImageVector()) { enabled ->
-        BottomCornerTriggerPreview(
-            visible = previewVisible,
-            enabled = previewPageActive && enabled,
-            onStart = startPreview,
-            onStop = stopPreview,
-        )
-    }
+
     slider("蜂巢停顿时间", C.KEY_BOTTOM_HONEYCOMB_SETTLE_MS, C.MIN_BOTTOM_HONEYCOMB_SETTLE_MS, C.MAX_BOTTOM_HONEYCOMB_SETTLE_MS, " ms")
     slider("图标选择距离", C.KEY_SELECTION_RADIUS_PERCENT, C.MIN_SELECTION_RADIUS_PERCENT, C.MAX_SELECTION_RADIUS_PERCENT, "%")
     currentGroup = "外观与布局"
@@ -405,7 +424,6 @@ internal fun gestureSettingEntries(
     addUtilityEntries()
     return entries
 }
-
 @Composable
 private fun GestureBooleanPreference(
     context: Context,
@@ -480,7 +498,7 @@ private fun GestureSliderPreference(
     store: ConfigStore,
     prefs: android.content.SharedPreferences,
     localValues: MutableMap<String, Any>,
-    previewValues: MutableMap<String, Float>,
+
     revision: MutableIntState,
     key: String,
     title: String,
@@ -499,9 +517,7 @@ private fun GestureSliderPreference(
         }
         mutableFloatStateOf(stored.coerceIn(min, max).toFloat())
     }
-    DisposableEffect(key, previewValues) {
-        onDispose { previewValues.remove(key) }
-    }
+
     val customRow = key == C.KEY_FAN_CUSTOM_INNER_COUNT || key == C.KEY_FAN_CUSTOM_MIDDLE_COUNT
     val smart = customRow && ((localValues[C.KEY_FAN_LAYOUT_MODE] as? Int)
         ?: ConfigStore.fanLayoutMode(prefs)) == C.FAN_LAYOUT_SMART
@@ -521,42 +537,16 @@ private fun GestureSliderPreference(
         steps = (max - min - 1).coerceAtLeast(0),
         onValueChange = {
             value = it
-            previewValues[key] = it
+
         },
         onValueChangeFinished = {
             localValues[key] = value.toInt()
             saveGestureIntegerSetting(context, store, key, value.toInt(), pending)
-            previewValues.remove(key)
+
         },
     )
 }
 
-@Composable
-private fun BottomCornerTriggerPreview(
-    visible: Boolean,
-    enabled: Boolean,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 10.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text("屏幕实时预览", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
-        Text(
-            "显示底角触发范围和菜单位置；叠加层不会拦截触摸，菜单仅作示意。",
-            fontSize = 12.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        TextButton(
-            text = if (visible) "结束屏幕预览" else "开始屏幕预览",
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            enabled = enabled,
-            onClick = if (visible) onStop else onStart,
-        )
-    }
-}
 
 internal fun observePreviewStops(owner: LifecycleOwner, stop: () -> Unit): () -> Unit {
     val observer = LifecycleEventObserver { _, event ->

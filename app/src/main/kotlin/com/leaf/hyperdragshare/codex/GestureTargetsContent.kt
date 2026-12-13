@@ -3,13 +3,19 @@ package com.leaf.hyperdragshare.codex
 import com.hyperglass.ui.theme.LocalHyperTheme
 import com.hyperglass.ui.util.PageScaffold
 import com.hyperglass.ui.util.AppCard
-import com.hyperglass.ui.util.nextCard
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.ui.platform.LocalContext
 import android.content.ComponentName
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.clickable
+import com.leaf.hyperdragshare.gestures.config.HoneycombPositions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.content.res.Resources
 import android.database.ContentObserver
 import android.graphics.Bitmap
@@ -18,7 +24,6 @@ import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,42 +35,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,34 +68,18 @@ import com.leaf.hyperdragshare.gestures.config.ConfigStore
 import com.leaf.hyperdragshare.gestures.config.ShortcutIconLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
-import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import com.hyperglass.ui.util.AppDialog
 import top.yukonga.miuix.kmp.basic.TooltipAnchorPosition
 import top.yukonga.miuix.kmp.basic.TooltipBox
@@ -112,7 +89,6 @@ import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.Collator
 import java.util.Locale
-import org.json.JSONObject
 import kotlin.math.roundToInt
 
 internal data class GestureTargetRow(
@@ -125,26 +101,14 @@ internal data class GestureTargetRow(
 
 internal fun selectedTargets(rows: List<GestureTargetRow>) = rows.map { it.target }
 
-private fun selectionCount(count: Int, maximum: Int) = if (count > maximum)
-    "当前已选 $count 项，仅前 $maximum 项参与展示" else "已选 $count / $maximum"
-
-private data class GestureTargetPageData(
-    val rows: List<GestureTargetRow>,
-    val maximum: Int,
-)
 
 private enum class TargetPickerTab { Apps, Shortcuts }
 private enum class AppCategory { All, User, System, Dual }
-
-private val targetSelectionSaver = listSaver<SnapshotStateList<AppTarget>, String>(
-    save = { targets -> targets.map { it.toJson().toString() } },
-    restore = { values ->
-        mutableStateListOf<AppTarget>().apply {
-            addAll(values.mapNotNull { AppTarget.fromJson(JSONObject(it)) })
-        }
-    },
+private val sessionSaver = Saver<TargetSession, String>(
+    save = { it.snapshot() }, restore = { TargetSession.restore(it) },
 )
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun GestureTargetsContent(
     context: Context,
@@ -152,249 +116,37 @@ fun GestureTargetsContent(
     onBack: () -> Unit,
     onEditHoneycombLayout: (() -> Unit)? = null,
 ) {
-    val appContext = remember(context) { context.applicationContext }
-    val targets = remember(group) { mutableStateListOf<AppTarget>() }
-    val pending = LocalGesturesRestartPending.current
-    var pageData by remember(group) { mutableStateOf<GestureTargetPageData?>(null) }
-    var store by remember(group) { mutableStateOf<ConfigStore?>(null) }
-    var showPicker by rememberSaveable(group) { mutableStateOf(false) }
-    var showResetDialog by remember(group) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val validGroup = remember(group) { group in setOf("bottom", "honeycomb") }
-    val pageTitle = when (group) {
-        "bottom" -> "底部扇形"
-        "honeycomb" -> "蜂巢目标"
-        else -> "手势目标"
-    }
-    val moreEntry = remember {
-        DropdownEntry(items = listOf(
-            DropdownItem(text = "恢复本组预设目标", onClick = { showResetDialog = true }),
-        ))
-    }
-
-    LaunchedEffect(appContext, group) {
-        if (!validGroup) return@LaunchedEffect
-        val initial = withContext(Dispatchers.IO) {
-            val configStore = ConfigStore(appContext)
-            val loadedTargets = readTargets(configStore, group)
-            val maximum = maximumFor(configStore, group)
-            val rows = loadSavedTargetRows(appContext, configStore, loadedTargets)
-            Triple(configStore, loadedTargets, GestureTargetPageData(rows, maximum))
-        }
-        store = initial.first
-        pageData = initial.third
-        targets.clear()
-        targets.addAll(initial.second)
-    }
-
-    PageScaffold(
-        title = pageTitle,
-        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
-        onBack = onBack,
-        actions = {
-            if (group == "honeycomb" && onEditHoneycombLayout != null) {
-                TargetIconAction("编辑蜂巢位置", MiuixIcons.Symbol.Edit.toImageVector(), onEditHoneycombLayout)
-            }
-            if (pageData != null && validGroup) {
-                TooltipBox(
-                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                    tooltip = { PlainTooltip { Text("更多目标选项") } },
-                    state = rememberTooltipState(),
-                ) {
-                    OverlayIconDropdownMenu(
-                        entry = moreEntry,
-                        modifier = Modifier.size(48.dp).semantics {
-                            contentDescription = "更多目标选项"
-                        },
-                        minWidth = 48.dp,
-                        minHeight = 48.dp,
-                    ) {
-                        Icon(MiuixIcons.Symbol.MoreCircle.toImageVector(), "更多目标选项",
-                            tint = MiuixTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
-                    }
-                }
-            }
-            TargetIconAction(
-                description = "添加应用或快捷方式",
-                imageVector = MiuixIcons.Symbol.AddCircle.toImageVector(),
-                enabled = pageData != null && validGroup,
-                onClick = { showPicker = true },
-            )
-        },
-        dialogs = {
-            if (showPicker && validGroup && pageData != null && store != null) {
-                TargetPickerDialog(
-                    context = appContext,
-                    store = store!!,
-                    savedTargets = targets.toList(),
-                    maximum = pageData!!.maximum,
-                    onDismiss = { showPicker = false },
-                    onApply = { selectedRows ->
-                        targets.clear()
-                        targets.addAll(selectedTargets(selectedRows))
-                        saveTargets(appContext, store, group, targets, pageData, pending) { pageData = it }
-                        pageData = pageData?.let {
-                            it.copy(rows = mergeRows(it.rows + selectedRows, targets))
-                        }
-                        showPicker = false
-                    },
-                )
-            }
-
-            AppDialog(
-                show = showResetDialog,
-                title = "恢复预设目标",
-                summary = "这会用当前设备可用的预设应用替换${when (group) {
-                    "bottom" -> "底部扇形"
-                    "honeycomb" -> "蜂巢"
-                    else -> "当前手势"
-                }}清单，当前排序和快捷方式会被覆盖。",
-                onDismissRequest = { showResetDialog = false },
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(
-                        text = "取消",
-                        modifier = Modifier.weight(1f),
-                        onClick = { showResetDialog = false },
-                    )
-                    TextButton(
-                        text = "恢复预设",
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            showResetDialog = false
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    val configStore = store ?: return@withContext null
-                                    when (group) {
-                                        "honeycomb" -> configStore.resetHoneycombTargets()
-                                        else -> configStore.resetBottomTargets()
-                                    }
-                                    val newTargets = readTargets(configStore, group)
-                                    newTargets to loadSavedTargetRows(appContext, configStore, newTargets)
-                                }
-                                if (result != null) {
-                                    targets.clear()
-                                    targets.addAll(result.first)
-                                    pageData = GestureTargetPageData(result.second, maximumFor(store!!, group))
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-        },
-    ) {
-        if (!validGroup) {
-            item {
-                Text(
-                    text = "无法识别这组手势目标",
-                    modifier = Modifier.padding(24.dp),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        } else if (pageData == null) {
-            item { LoadingContent(Modifier.fillParentMaxSize()) }
-        } else {
-            val data = pageData!!
-            if (group == "honeycomb" && store != null) {
-                item(key = "honeycomb-preview") {
-                    HoneycombInlineEditor(
-                        configStore = store!!,
-                        revision = targets.toList(),
-                        modifier = Modifier.fillMaxWidth().height(400.dp),
-                    )
-                }
-            }
-            item(key = "target-count") {
-                SmallTitle(
-                    text = if (targets.size > data.maximum) selectionCount(targets.size, data.maximum)
-                        else if (group == "honeycomb") "应用与快捷方式 · ${targets.size} / ${data.maximum}"
-                        else "已选 ${targets.size} / ${data.maximum} · 用“上移/下移”调整顺序",
-                )
-            }
-            if (targets.isEmpty()) {
-                item(key = "target-empty") {
-                    Text(
-                        text = "还没有手势目标",
-                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            } else {
-                items(targets.toList(), key = { targetKey(it) }) { target ->
-                    val row = data.rows.firstOrNull { it.target == target }
-                        ?: fallbackRow(target)
-                    val index = targets.indexOf(target)
-                    AppCard(Modifier.nextCard()) {
-                        BasicComponent(
-                            startAction = { TargetIcon(row, Modifier.padding(end = 12.dp)) },
-                            endActions = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (group != "honeycomb") {
-                                        TargetIconAction(
-                                            description = "上移 ${row.label}",
-                                            imageVector = MiuixIcons.Symbol.ExpandLess.toImageVector(),
-                                            enabled = index > 0,
-                                            onClick = {
-                                                val moved = targets.removeAt(index)
-                                                targets.add(index - 1, moved)
-                                                saveTargets(appContext, store, group, targets, pageData, pending) { pageData = it }
-                                            },
-                                        )
-                                        TargetIconAction(
-                                            description = "下移 ${row.label}",
-                                            imageVector = MiuixIcons.Symbol.ExpandMore1.toImageVector(),
-                                            enabled = index < targets.lastIndex,
-                                            onClick = {
-                                                val moved = targets.removeAt(index)
-                                                targets.add(index + 1, moved)
-                                                saveTargets(appContext, store, group, targets, pageData, pending) { pageData = it }
-                                            },
-                                        )
-                                    }
-                                    TargetIconAction(
-                                        description = "移除 ${row.label}",
-                                        imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
-                                        enabled = group != "bottom" || targets.size > ConfigContract.MIN_FAN_MAX_TARGETS,
-                                        onClick = {
-                                            targets.remove(target)
-                                            saveTargets(appContext, store, group, targets, pageData, pending) { pageData = it }
-                                        },
-                                    )
-                                }
-                            },
-                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            Text(row.label, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onSurface,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(row.summary, fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    val store = remember(context) { ConfigStore(context.applicationContext) }
+    TargetEditor(store, group, onBack)
 }
 
 @Composable
-private fun TargetPickerDialog(
-    context: Context,
-    store: ConfigStore,
-    savedTargets: List<AppTarget>,
-    maximum: Int,
-    onDismiss: () -> Unit,
-    onApply: (List<GestureTargetRow>) -> Unit,
-) {
+internal fun TargetEditor(store: ConfigStore, group: String, onBack: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val honeycomb = group == "honeycomb"
+    val maximum = remember(store, group) { maximumFor(store, group) }
+    val session = rememberSaveable(group, saver = sessionSaver) {
+        val items = readTargets(store, group)
+        val positions = if (honeycomb) HoneycombPositions.read(
+            store.preferences().getString(ConfigContract.KEY_HONEYCOMB_POSITIONS, ""),
+            items.map { it.positionIdentity() }, maximum,
+        ) else null
+        TargetSession(TargetDraft(items, positions))
+    }
+    val draft = session.draft
+    val pending = LocalGesturesRestartPending.current
+    val focus = LocalFocusManager.current
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var vacancy by rememberSaveable { mutableStateOf<Int?>(null) }
+    var placement by rememberSaveable { mutableStateOf(Placement.Append) }
+    var reset by rememberSaveable { mutableStateOf(false) }
+    var right by rememberSaveable { mutableStateOf(false) }
+    val viewport = rememberSaveable(saver = HoneycombViewport.saver) { HoneycombViewport() }
     var tab by rememberSaveable { mutableStateOf(TargetPickerTab.Apps) }
-    var category by rememberSaveable { mutableStateOf(AppCategory.User) }
+    var category by rememberSaveable { mutableStateOf(AppCategory.All) }
     var query by rememberSaveable { mutableStateOf("") }
     var loadState by remember { mutableStateOf(TargetPickerLoadState()) }
-    val selection = rememberSaveable(saver = targetSelectionSaver) {
-        mutableStateListOf<AppTarget>().apply { addAll(savedTargets) }
-    }
+    val saved = remember(session) { draft.targets }
     val catalogChanges = remember(context, store) { Channel<Unit>(Channel.CONFLATED) }
 
     DisposableEffect(context, catalogChanges) {
@@ -417,7 +169,7 @@ private fun TargetPickerDialog(
         suspend fun reloadCatalog() {
             loadState = loadState.beginRefresh()
             try {
-                val loadedRows = withContext(Dispatchers.IO) { loadPickerRows(context, store) }
+                val loadedRows = withContext(Dispatchers.IO) { loadPickerRows(context, store, saved) }
                 loadState = loadState.loaded(loadedRows)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -430,65 +182,157 @@ private fun TargetPickerDialog(
         for (unusedEvent in catalogChanges) reloadCatalog()
     }
     val pickerRows = loadState.rows
-
-    val filteredRows = remember(pickerRows, tab, category, query, savedTargets) {
-        val needle = query.trim().lowercase(Locale.ROOT)
-        val entries = pickerRows.filter { row ->
-            val matchesType = if (tab == TargetPickerTab.Shortcuts) row.target.isShortcut
-            else !row.target.isShortcut
-            val matchesCategory = tab == TargetPickerTab.Shortcuts || when (category) {
-                AppCategory.All -> true
-                AppCategory.User -> row.target.userId == 0 && !row.systemApp
-                AppCategory.System -> row.target.userId == 0 && row.systemApp
-                AppCategory.Dual -> row.target.userId != 0
-            }
-            matchesType && matchesCategory && (needle.isEmpty()
-                    || row.label.lowercase(Locale.ROOT).contains(needle)
-                    || row.summary.lowercase(Locale.ROOT).contains(needle))
-        }
-        entries.sortedWith(compareBy<GestureTargetRow>({ it.target !in savedTargets }, { it.label.lowercase(Locale.ROOT) }))
+    val rows = remember(pickerRows) { pickerRows.associateBy { targetKey(it.target) } }
+    val owners = remember(draft) { draft.targets.map { targetKey(it) } }
+    val visible = remember(draft, rows, maximum) {
+        draft.visible(maximum, owners.filterNot { it in rows }.toSet())
     }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    val shown = visible.map { targetKey(it) }
+    val limit = if (honeycomb) ConfigContract.MAX_HONEYCOMB_MAX_TARGETS else ConfigContract.MAX_FAN_MAX_TARGETS
+    val full = visible.size >= maximum || owners.size >= limit
+    val active = selected?.takeIf { it in shown }
+    val grid = remember(draft, maximum) {
+        draft.positions?.withEmptySlots(maxOf(maximum, owners.size + 6))
+    }
+    fun highlight(id: String? = null) {
+        selected = id
+        vacancy = null
+        placement = Placement.Append
+    }
+    fun choose(id: String?, slot: Int?) {
+        focus.clearFocus()
+        if (placement == Placement.Move && active != null && grid != null && slot != null) {
+            session.edit(draft.moveCell(grid.slots.indexOfFirst { it.owner == active }, slot))
+            highlight(active)
+        } else {
+            highlight(id)
+            vacancy = slot?.takeIf { id == null && !full }
+            if (id != null) placement = if (honeycomb || full) Placement.Replace else Placement.Insert
+        }
+    }
+    fun add(target: AppTarget) {
+        focus.clearFocus()
+        val id = targetKey(target)
+        if (id in owners) {
+            highlight(id)
+        } else {
+            val replace = active?.takeIf { placement == Placement.Replace }
+            val before = active?.takeIf { placement == Placement.Insert }
+            val next = draft.place(target, before = before, replace = replace, slot = vacancy)
+            session.edit(next)
+            highlight(id)
+        }
+        viewport.reset()
+    }
+    val filteredRows = remember(pickerRows, tab, category, query, owners) {
+        val needle = query.trim()
+        pickerRows.filter { row ->
+            val matches = when (tab) {
+                TargetPickerTab.Shortcuts -> row.target.isShortcut
+                TargetPickerTab.Apps -> !row.target.isShortcut && when (category) {
+                    AppCategory.All -> true
+                    AppCategory.User -> row.target.userId == 0 && !row.systemApp
+                    AppCategory.System -> row.target.userId == 0 && row.systemApp
+                    AppCategory.Dual -> row.target.userId != 0
+                }
+            }
+            matches && (row.label.contains(needle, true) || row.summary.contains(needle, true))
+        }.sortedBy { targetKey(it.target) !in owners }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(query, tab, category) { listState.scrollToItem(0) }
+    PageScaffold(
+        title = if (honeycomb) "蜂巢目标" else "底部扇形",
+        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
+        onBack = onBack,
+        actions = {
+            EditorAction("取消", onClick = onBack)
+            EditorAction("撤销", session.canUndo) {
+                session.undo()
+                highlight()
+                viewport.reset()
+            }
+            EditorAction("保存", session.dirty) {
+                session.draft.save(store)
+                showGestureConfigSaved(context, pending)
+                onBack()
+            }
+        },
+        dialogs = {
+            AppDialog(show = reset, title = "恢复预设目标", summary = "替换本组目标和布局，保存后生效。",
+                onDismissRequest = { reset = false }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(text = "取消", modifier = Modifier.weight(1f), onClick = { reset = false })
+                    TextButton(text = "恢复预设", modifier = Modifier.weight(1f), onClick = {
+                        val preset = TargetDraft(store.presetTargets(honeycomb))
+                        session.edit(if (honeycomb) preset.compact() else preset)
+                        highlight()
+                        viewport.reset()
+                        reset = false
+                    })
+                }
+            }
+        },
+        listModifier = Modifier.imePadding(),
     ) {
-        SyncSystemBars(dark = MiuixTheme.colorScheme.background.luminance() < .5f)
-        Box(
-            Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background).safeDrawingPadding(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            val focus = LocalFocusManager.current
-            val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            val listState = rememberLazyListState()
-            LaunchedEffect(query, tab, category) { listState.scrollToItem(0) }
-            val actions: @Composable () -> Unit = {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TargetIconAction("取消", MiuixIcons.Symbol.Back.toImageVector(), onDismiss)
-                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                        Text("选择目标", fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onBackground)
-                        Text(selectionCount(selection.size, maximum), fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        item(key = group) {
+            val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val preview: @Composable (Modifier) -> Unit = { modifier ->
+                AppCard(modifier = modifier, insideMargin = PaddingValues(0.dp)) {
+                    val hint = when {
+                        placement == Placement.Move -> "点空位移动，点图标交换"
+                        vacancy != null && !full -> "已选空位，点目录添加"
+                        active != null -> rows.getValue(active).label
+                        full -> "已满，点图标替换"
+                        honeycomb -> "点空位添加，双指缩放"
+                        else -> "长按拖动排序，点图标插入或替换"
                     }
-                    TextButton(
-                        text = "保存选择",
-                        enabled = selection.isNotEmpty(),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        minHeight = 48.dp,
-                        onClick = {
-                            onApply(selection.map { target ->
-                                pickerRows.firstOrNull { it.target == target }?.copy(target = target) ?: fallbackRow(target)
-                            })
-                        },
-                    )
+                    val hidden = owners.size - shown.size
+                    val count = "${shown.size}/$maximum" + if (hidden > 0) " · 隐藏 $hidden" else ""
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text(count, fontSize = 12.sp, color = MiuixTheme.colorScheme.primary)
+                        Text(hint, Modifier.padding(start = 10.dp), fontSize = 12.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    TargetCanvas(Modifier.fillMaxWidth().weight(1f), store, grid, shown, rows,
+                        active, vacancy, !full || placement == Placement.Move, right, viewport, ::choose) { from, to ->
+                        if (grid != null) { session.edit(draft.moveCell(from, to)); highlight(grid.slots[from].owner) } else {
+                        session.edit(draft.moveFan(visible, from, to))
+                        highlight(shown[from])
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (active != null) {
+                            if (!honeycomb && !full) {
+                                EditorAction(if (placement == Placement.Insert) "✓ 前插" else "前插") {
+                                    placement = Placement.Insert
+                                }
+                            }
+                            EditorAction(if (placement == Placement.Replace) "✓ 替换" else "替换") {
+                                placement = Placement.Replace
+                            }
+                            if (honeycomb) EditorAction("移动 / 交换") { placement = Placement.Move }
+                            EditorAction("删除") {
+                                session.edit(draft.remove(active))
+                                highlight()
+                            }
+                            EditorAction("取消选中") { highlight() }
+                        } else if (vacancy != null) EditorAction("取消选位") { highlight() }
+                        if (honeycomb) {
+                            EditorAction("−") { viewport.zoomBy(0.8f) }
+                            EditorAction("＋") { viewport.zoomBy(1.25f) }
+                            EditorAction("复位") { viewport.reset() }
+                            EditorAction("紧凑排列") {
+                                session.edit(draft.compact())
+                                viewport.reset()
+                                highlight()
+                            }
+                        } else {
+                            EditorAction(if (right) "切到左侧" else "切到右侧") { right = !right }
+                        }
+                        EditorAction("恢复预设") { reset = true }
+                    }
                 }
             }
             val search: @Composable () -> Unit = {
@@ -511,134 +355,86 @@ private fun TargetPickerDialog(
                     } else null,
                 )
             }
-            val filters: @Composable () -> Unit = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TabRow(
-                        tabs = listOf("应用", "快捷方式"),
-                        selectedTabIndex = if (tab == TargetPickerTab.Apps) 0 else 1,
-                        onTabSelected = {
-                            if (it == 0) tab = TargetPickerTab.Apps else {
-                                tab = TargetPickerTab.Shortcuts
-                                store.requestShortcutCatalog()
-                            }
-                        },
-                    )
-                    if (tab == TargetPickerTab.Apps) {
-                        val categories = AppCategory.entries
-                        TabRow(
-                            tabs = listOf("全部", "个人", "系统", "双开"),
-                            selectedTabIndex = categories.indexOf(category),
-                            onTabSelected = {
-                                category = categories[it]
-                                if (category == AppCategory.Dual) store.requestActivityCatalog()
-                            },
-                            height = 48.dp,
-                        )
-                    } else {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(text = "刷新快捷方式", onClick = { store.requestShortcutCatalog() })
-                        }
-                    }
-                }
-            }
-            val results: @Composable (Modifier, Boolean) -> Unit = { modifier, inlineFilters ->
-                LazyColumn(
-                    state = listState,
-                    modifier = modifier,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (inlineFilters && (!keyboardVisible || query.isBlank())) {
-                        item("target-picker-filters") { filters() }
-                    }
-                    when {
-                        loadState.refreshing -> item("target-picker-loading") {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(20.dp))
-                                Text("正在读取目标", Modifier.padding(start = 8.dp),
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                            }
-                        }
-                        loadState.error != null -> item("target-picker-error") {
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (pickerRows.isEmpty()) "无法读取目标"
-                                        else "刷新失败，显示上次读取的目标",
-                                    modifier = Modifier.weight(1f),
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                                TextButton(text = "重试", onClick = { catalogChanges.trySend(Unit) })
-                            }
-                        }
-                        filteredRows.isEmpty() -> item("target-picker-empty") {
-                            Text(
-                                text = when {
-                                    query.isNotBlank() && tab == TargetPickerTab.Shortcuts -> "没有匹配的快捷方式"
-                                    query.isNotBlank() -> "没有匹配的应用"
-                                    tab == TargetPickerTab.Shortcuts -> "没有可用的快捷方式"
-                                    else -> "此分类没有应用"
-                                },
-                                modifier = Modifier.padding(12.dp),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                    items(filteredRows, key = { targetKey(it.target) }) { row ->
-                        val checked = selection.contains(row.target)
-                        val canSelect = checked || selection.size < maximum
-                        val toggle = {
-                            if (checked) selection.remove(row.target)
-                            else if (selection.size < maximum) selection.add(row.target)
-                            Unit
-                        }
-                        Card {
-                            BasicComponent(
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = canSelect,
-                                startAction = { TargetIcon(row, Modifier.padding(end = 8.dp)) },
-                                endActions = {
-                                    Checkbox(
-                                        state = androidx.compose.ui.state.ToggleableState(checked),
-                                        enabled = canSelect,
-                                        onClick = toggle,
-                                    )
-                                },
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                onClick = toggle,
-                            ) {
-                                Text(row.label, color = MiuixTheme.colorScheme.onSurface,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(row.summary, fontSize = 12.sp,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-            if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                Row(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        search()
-                        actions()
-                        Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { filters() }
-                    }
-                    results(Modifier.weight(1f).fillMaxSize(), false)
-                }
-            } else {
-                Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
-                    actions()
+            val catalog: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier) {
                     search()
-                    results(Modifier.fillMaxWidth().weight(1f), true)
+                    if (!keyboard) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            listOf("全部", "个人", "系统", "双开", "快捷方式").forEachIndexed { index, label ->
+                                val current = if (tab == TargetPickerTab.Shortcuts) 4 else category.ordinal
+                                EditorAction(if (current == index) "✓ $label" else label) {
+                                    tab = if (index == 4) TargetPickerTab.Shortcuts else TargetPickerTab.Apps
+                                    if (index < 4) category = AppCategory.entries[index]
+                                    if (index == 4) store.requestShortcutCatalog()
+                                    if (index == 3) store.requestActivityCatalog()
+                                }
+                            }
+                        }
+                    }
+                    LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        when {
+                            loadState.refreshing -> item { CircularProgressIndicator(Modifier.size(24.dp)) }
+                            loadState.error != null -> item {
+                                EditorAction("读取失败，点此重试") { catalogChanges.trySend(Unit) }
+                            }
+                            filteredRows.isEmpty() -> item { Text("没有匹配的目标", Modifier.padding(12.dp)) }
+                        }
+                        items(filteredRows, key = { targetKey(it.target) }) { row ->
+                            val id = targetKey(row.target)
+                            val exists = id in owners
+                            val replacing = placement == Placement.Replace && active != null
+                            val enabled = if (exists) id in shown else replacing || (!full && placement != Placement.Move)
+                            val action = when {
+                                id == active -> "已选中"
+                                id in shown -> "定位"
+                                exists -> "已隐藏"
+                                replacing -> "替换"
+                                full -> "已满"
+                                placement == Placement.Insert -> "插入"
+                                else -> "添加"
+                            }
+                            AppCard(insideMargin = PaddingValues(0.dp)) {
+                                BasicComponent(modifier = Modifier.fillMaxWidth(), enabled = enabled,
+                                    startAction = { TargetIcon(row, Modifier.padding(end = 8.dp)) },
+                                    endActions = { Text(action, fontSize = 13.sp) },
+                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    onClick = { add(row.target) }) {
+                                    Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(row.summary, fontSize = 12.sp, maxLines = 1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            BoxWithConstraints(Modifier.fillParentMaxSize()) {
+                if (maxWidth > maxHeight && maxWidth >= 480.dp) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        preview(Modifier.weight(1f).fillMaxHeight())
+                        catalog(Modifier.weight(1f).fillMaxHeight())
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        preview(Modifier.fillMaxWidth().height(this@BoxWithConstraints.maxHeight * if (keyboard) 0.49f else 0.45f))
+                        catalog(Modifier.fillMaxWidth().weight(1f))
+                    }
                 }
             }
         }
     }
 }
 
+private enum class Placement { Append, Insert, Replace, Move }
+
+@Composable
+private fun EditorAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(label, modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 10.dp), fontSize = 14.sp,
+        color = if (enabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+}
 @Composable
 private fun TargetIconAction(
     description: String,
@@ -669,7 +465,7 @@ private fun TargetIconAction(
     }
 }
 
-private suspend fun loadPickerRows(context: Context, store: ConfigStore): List<GestureTargetRow> {
+private suspend fun loadPickerRows(context: Context, store: ConfigStore, saved: List<AppTarget>): List<GestureTargetRow> {
     val pm = context.packageManager
     val rows = LinkedHashMap<String, GestureTargetRow>()
     val iconSizePx = (44f * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
@@ -709,9 +505,9 @@ private suspend fun loadPickerRows(context: Context, store: ConfigStore): List<G
         val target = AppTarget(activity.component, activity.userId)
         if (rows.containsKey(targetKey(target))) return@forEach
         val (icon, iconIssue) = try {
-            drawableToBitmap(pm.getApplicationIcon(component.packageName), iconSizePx) to null
+            drawableToBitmap(pm.getActivityInfo(component, 0).loadIcon(pm), iconSizePx) to null
         } catch (_: PackageManager.NameNotFoundException) {
-            null to "双开应用已卸载"
+            return@forEach
         } catch (_: SecurityException) {
             null to "系统未开放双开应用图标"
         } catch (_: Resources.NotFoundException) {
@@ -723,6 +519,30 @@ private suspend fun loadPickerRows(context: Context, store: ConfigStore): List<G
         )
     }
     appendShortcuts(context, store, rows, iconSizePx)
+    for (target in saved) {
+        val key = targetKey(target)
+        if (key in rows) continue
+        try {
+            if (target.isShortcut) {
+                val icon = ShortcutIconLoader.load(context, target.packageName(), target.shortcutId, target.userId)
+                rows[key] = fallbackRow(target).copy(icon = drawableToBitmap(icon, iconSizePx))
+            } else {
+                val info = pm.getActivityInfo(target.componentName() ?: continue, 0)
+                if (info.enabled && info.applicationInfo?.enabled == true) {
+                    rows[key] = GestureTargetRow(target, info.loadLabel(pm).toString(), targetSummary(target),
+                        drawableToBitmap(info.loadIcon(pm), iconSizePx), isSystemApp(info.applicationInfo))
+                }
+            }
+        } catch (_: PackageManager.NameNotFoundException) {
+            continue
+        } catch (error: SecurityException) {
+            DragShareLog.w("Gesture/Targets", "Saved target inaccessible", error)
+        } catch (error: Resources.NotFoundException) {
+            DragShareLog.w("Gesture/Targets", "Missing target resources", error)
+            rows[key] = fallbackRow(target)
+            continue
+        }
+    }
     return rows.values.sortedWith(compareBy(Collator.getInstance(Locale.CHINA)) { it.label })
 }
 
@@ -744,7 +564,7 @@ private fun appendShortcuts(
                 context, shortcut.packageName, shortcut.shortcutId, shortcut.userId,
             ), iconSizePx) to null
         } catch (_: PackageManager.NameNotFoundException) {
-            null to "快捷方式所属应用已卸载"
+            return@forEach
         } catch (_: Resources.NotFoundException) {
             null to "快捷方式图标资源不可用"
         }
@@ -756,58 +576,6 @@ private fun appendShortcuts(
                 (iconIssue?.let { " · $it" } ?: ""),
             icon,
         )
-    }
-}
-
-private fun loadSavedTargetRows(
-    context: Context,
-    store: ConfigStore,
-    targets: List<AppTarget>,
-): List<GestureTargetRow> {
-    val pm = context.packageManager
-    val shortcuts = HashMap<String, GestureTargetRow>()
-    val iconSizePx = (44f * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
-    appendShortcuts(context, store, shortcuts, iconSizePx)
-    return targets.map { target ->
-        shortcuts[targetKey(target)]?.let { return@map it }
-        if (target.isBuiltIn) return@map builtInRow(context, target, iconSizePx)
-        val component = target.componentName()
-        val packageName = target.packageName()
-        val label: String
-        val icon: Bitmap?
-        var status = targetSummary(target)
-        if (component != null) {
-            var activityIssue: String? = null
-            val resolved = try {
-                pm.getActivityInfo(component, 0)
-            } catch (_: PackageManager.NameNotFoundException) {
-                activityIssue = "应用活动已卸载"
-                null
-            } catch (_: SecurityException) {
-                activityIssue = "系统未开放此应用活动"
-                null
-            }
-            label = if (resolved == null) packageName else try {
-                resolved.loadLabel(pm)?.toString() ?: packageName
-            } catch (_: Resources.NotFoundException) {
-                status += " · 名称资源不可用"
-                packageName
-            }
-            icon = if (resolved == null) {
-                status += " · ${activityIssue ?: "应用活动不可用"}"
-                null
-            } else try {
-                drawableToBitmap(resolved.loadIcon(pm), iconSizePx)
-            } catch (_: Resources.NotFoundException) {
-                status += " · 图标资源不可用"
-                null
-            }
-        } else {
-            label = target.shortcutLabel.ifBlank { packageName }
-            icon = null
-            status += " · 快捷方式不在当前目录"
-        }
-        GestureTargetRow(target, label, status, icon)
     }
 }
 
@@ -837,29 +605,6 @@ private fun maximumFor(store: ConfigStore, group: String): Int {
     }
 }
 
-private fun saveTargets(
-    context: Context,
-    store: ConfigStore?,
-    group: String,
-    targets: List<AppTarget>,
-    pageData: GestureTargetPageData?,
-    pending: Boolean,
-    onDataChanged: (GestureTargetPageData?) -> Unit,
-) {
-    val configStore = store ?: return
-    when (group) {
-        "honeycomb" -> configStore.setHoneycombTargets(targets)
-        else -> configStore.setTargets(targets)
-    }
-    onDataChanged(pageData?.copy(rows = mergeRows(pageData.rows, targets)))
-    showGestureConfigSaved(context, pending)
-}
-
-private fun mergeRows(rows: List<GestureTargetRow>, targets: List<AppTarget>): List<GestureTargetRow> {
-    val byKey = rows.associateBy { targetKey(it.target) }
-    return targets.map { target -> byKey[targetKey(target)] ?: fallbackRow(target) }
-}
-
 private fun builtInRow(context: Context, target: AppTarget, iconSizePx: Int): GestureTargetRow {
     val icon = target.builtInIconResource()
     return fallbackRow(target).copy(icon = drawableToBitmap(context.getDrawable(icon)!!, iconSizePx))
@@ -882,10 +627,10 @@ private fun targetSummary(target: AppTarget): String = when {
     else -> target.packageName()
 }
 
-private fun targetKey(target: AppTarget): String = target.toJson().toString()
+private fun targetKey(target: AppTarget): String = target.positionIdentity()
 
 @Composable
-private fun TargetIcon(row: GestureTargetRow, modifier: Modifier = Modifier) {
+internal fun TargetIcon(row: GestureTargetRow, modifier: Modifier = Modifier) {
     val bitmap = row.icon
     if (bitmap != null) {
         Image(bitmap = bitmap.asImageBitmap(), contentDescription = null,

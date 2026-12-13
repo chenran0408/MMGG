@@ -112,8 +112,7 @@ public final class ConfigStore {
             JSONArray array = new JSONArray(raw);
             for (int i = 0; i < Math.min(ConfigContract.MAX_HONEYCOMB_MAX_TARGETS,
                     array.length()); i++) {
-                JSONObject value = array.optJSONObject(i);
-                AppTarget target = AppTarget.fromJson(value);
+                AppTarget target = readHoneycombTarget(array, i);
                 if (target != null && (target.isBuiltIn() || target.isShortcut() || target.componentName() != null)
                         && !result.contains(target)) result.add(target);
             }
@@ -122,6 +121,10 @@ public final class ConfigStore {
     }
 
     public void setHoneycombTargets(List<AppTarget> targets) {
+        setHoneycombTargets(targets, null);
+    }
+
+    public void setHoneycombTargets(List<AppTarget> targets, HoneycombPositions draft) {
         JSONArray array = new JSONArray();
         for (AppTarget target : targets) {
             if (array.length() >= ConfigContract.MAX_HONEYCOMB_MAX_TARGETS) break;
@@ -130,14 +133,24 @@ public final class ConfigStore {
             }
         }
         synchronized (ConfigStore.class) {
-            ensureHoneycombPositions(preferences);
             List<String> owners = honeycombOwners(array.toString());
-            HoneycombPositions positions = HoneycombPositions.read(preferences.getString(
-                    ConfigContract.KEY_HONEYCOMB_POSITIONS, ""), owners, visibleHoneycombCount(preferences));
+            HoneycombPositions positions = draft == null
+                    ? HoneycombPositions.read(preferences.getString(ConfigContract.KEY_HONEYCOMB_POSITIONS, ""),
+                            owners, visibleHoneycombCount(preferences))
+                    : draft.reconcile(owners);
             preferences.edit().putString(ConfigContract.KEY_HONEYCOMB_COMPONENTS, array.toString())
                     .putString(ConfigContract.KEY_HONEYCOMB_POSITIONS, positions.serialize()).apply();
         }
         notifyChanged();
+    }
+
+    private static AppTarget readHoneycombTarget(JSONArray array, int index) {
+        Object value = array.opt(index);
+        if (value instanceof String) {
+            AppTarget legacy = new AppTarget((String) value);
+            return legacy.componentName() == null ? null : legacy;
+        }
+        return AppTarget.fromJson(array.optJSONObject(index));
     }
 
     private static List<String> honeycombOwners(String raw) {
@@ -145,7 +158,7 @@ public final class ConfigStore {
         try {
             JSONArray array = new JSONArray(raw);
             for (int i = 0; i < Math.min(array.length(), ConfigContract.MAX_HONEYCOMB_MAX_TARGETS); i++) {
-                AppTarget target = AppTarget.fromJson(array.optJSONObject(i));
+                AppTarget target = readHoneycombTarget(array, i);
                 if (target != null && !owners.contains(target.positionIdentity())) owners.add(target.positionIdentity());
             }
         } catch (Exception ignored) { }
@@ -534,7 +547,17 @@ public final class ConfigStore {
                 DEFAULT_HONEYCOMB_PACKAGES, false);
     }
 
-    private void resetTargets(String key, String[] packages, boolean ensureMinimum) {
+    public List<AppTarget> presetTargets(boolean honeycomb) {
+        JSONArray array = defaultTargets(honeycomb ? DEFAULT_HONEYCOMB_PACKAGES : DEFAULT_BOTTOM_PACKAGES, !honeycomb);
+        List<AppTarget> result = new ArrayList<>();
+        for (int i = 0; i < array.length(); i++) {
+            AppTarget target = AppTarget.fromJson(array.optJSONObject(i));
+            if (!result.contains(target)) result.add(target);
+        }
+        return result;
+    }
+
+    private JSONArray defaultTargets(String[] packages, boolean ensureMinimum) {
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> activities = context.getPackageManager().queryIntentActivities(intent, 0);
         Map<String, ComponentName> byPackage = new HashMap<>();
@@ -553,6 +576,11 @@ public final class ConfigStore {
             }
         }
         defaults.put(AppTarget.moreApps().toJson());
+        return defaults;
+    }
+
+    private void resetTargets(String key, String[] packages, boolean ensureMinimum) {
+        JSONArray defaults = defaultTargets(packages, ensureMinimum);
         if (ConfigContract.KEY_HONEYCOMB_COMPONENTS.equals(key)) {
             synchronized (ConfigStore.class) {
                 ensureHoneycombPositions(preferences);
@@ -575,6 +603,18 @@ public final class ConfigStore {
     public void putBoolean(String key, boolean value) {
         preferences.edit().putBoolean(key, value).apply();
         scheduleNotification();
+    }
+
+    public void setBottomCornerZone(int width, int height, int gapDp, int distance, boolean left, boolean right) {
+        preferences.edit()
+                .putInt(ConfigContract.KEY_HOT_WIDTH_PERCENT, width)
+                .putInt(ConfigContract.KEY_HOT_HEIGHT_PERCENT, height)
+                .putInt(ConfigContract.KEY_HOT_BOTTOM_GAP_DP, gapDp)
+                .putInt(ConfigContract.KEY_TRIGGER_PERCENT, distance)
+                .putBoolean(ConfigContract.KEY_BOTTOM_LEFT_ENABLED, left)
+                .putBoolean(ConfigContract.KEY_BOTTOM_RIGHT_ENABLED, right)
+                .apply();
+        notifyChanged();
     }
 
     public void putInt(String key, int value) {

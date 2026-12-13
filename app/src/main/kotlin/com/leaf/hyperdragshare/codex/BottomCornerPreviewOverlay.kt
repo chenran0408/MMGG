@@ -168,17 +168,13 @@ internal class BottomCornerPreviewOverlay(
             val height = height
             if (width <= 0 || height <= 0) return
             val safe = safeInsets.getInsetsIgnoringVisibility(
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout(),
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            val gapPx = (data.bottomGapDp * density).toInt()
-            val leftZone = GestureGeometry.hotZoneBounds(
-                width, height, 0, 0, safe.top,
-                data.hotWidthPercent, data.hotHeightPercent, gapPx, false,
-            )
-            val rightZone = GestureGeometry.hotZoneBounds(
-                width, height, 0, 0, safe.top,
-                data.hotWidthPercent, data.hotHeightPercent, gapPx, true,
-            )
+            val gapPx = Math.round(data.bottomGapDp * density)
+            val leftZone = bottomCornerHotZoneBounds(width, height, safe.top,
+                data.hotWidthPercent, data.hotHeightPercent, data.bottomGapDp, density, false)
+            val rightZone = bottomCornerHotZoneBounds(width, height, safe.top,
+                data.hotWidthPercent, data.hotHeightPercent, data.bottomGapDp, density, true)
 
             val captionX = safe.left + dp(8)
             drawCaption(canvas, "手势范围预览 · 不拦截触摸", captionX, safe.top + dp(30), data.textColor)

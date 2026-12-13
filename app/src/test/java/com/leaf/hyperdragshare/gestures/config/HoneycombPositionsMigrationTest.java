@@ -10,6 +10,8 @@ import java.util.HashMap;
 import java.util.Map;
 import static org.junit.Assert.*;
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner.class)
+@org.robolectric.annotation.Config(manifest = org.robolectric.annotation.Config.NONE, sdk = 35)
 public final class HoneycombPositionsMigrationTest {
     private SharedPreferences prefs(Map<String, Object> values) {
         SharedPreferences.Editor editor = (SharedPreferences.Editor) Proxy.newProxyInstance(
@@ -26,6 +28,31 @@ public final class HoneycombPositionsMigrationTest {
                         return values.getOrDefault(args[0], args[1]);
                     throw new AssertionError(method.getName());
                 });
+    }
+
+    @Test public void changingVisibleLimitPreservesManualVacancyAndHiddenOwnersAcrossRestart() {
+        Map<String, Object> values = new HashMap<>();
+        SharedPreferences prefs = prefs(values);
+        JSONArray targets = new JSONArray();
+        java.util.List<String> owners = new java.util.ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            AppTarget target = new AppTarget("pkg" + i + "/.Main");
+            targets.put(target.toJson());
+            owners.add(target.positionIdentity());
+        }
+        HoneycombPositions original = HoneycombPositions.compact(owners, 8).swap(0, 7);
+        targets.remove(2);
+        owners.remove(2);
+        HoneycombPositions edited = original.reconcile(owners);
+        assertEquals("", edited.slots.get(2).owner);
+        values.put(ConfigContract.KEY_HONEYCOMB_COMPONENTS, targets.toString());
+        values.put(ConfigContract.KEY_HONEYCOMB_POSITIONS, edited.serialize());
+        for (int limit : new int[]{8, 5, 8}) {
+            values.put(ConfigContract.KEY_HONEYCOMB_MAX_TARGETS, limit);
+            ConfigStore.ensureHoneycombPositions(prefs);
+            assertEquals(edited.serialize(), values.get(ConfigContract.KEY_HONEYCOMB_POSITIONS));
+            assertEquals(targets.toString(), values.get(ConfigContract.KEY_HONEYCOMB_COMPONENTS));
+        }
     }
 
     @Test public void upgradeAddsOnlyPositionsAndRepeatedStartupPreservesManualSlots() throws Exception {

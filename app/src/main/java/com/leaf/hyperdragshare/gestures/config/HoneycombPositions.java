@@ -100,6 +100,17 @@ public final class HoneycombPositions {
         return new HoneycombPositions(next);
     }
 
+    /** Additional drop sites for the editor. Only a committed move or insertion needs them. */
+    public HoneycombPositions withEmptySlots(int count) {
+        if (slots.size() >= count) return this;
+        ArrayList<Slot> next = new ArrayList<>(slots);
+        while (next.size() < Math.min(count, ConfigContract.MAX_HONEYCOMB_MAX_TARGETS)) {
+            HoneycombSlotLayout.Point point = extension(next);
+            next.add(new Slot(point.x, point.y, ""));
+        }
+        return new HoneycombPositions(next);
+    }
+
     private static HoneycombSlotLayout.Point extension(List<Slot> slots) {
         if (slots.isEmpty()) return new HoneycombSlotLayout.Point(0, 0);
         float bestX = 0, bestY = 0, bestRadius = Float.MAX_VALUE;
