@@ -62,11 +62,15 @@ class StashFocusIslandTest {
         val notification = current()
         assertEquals(0, notification.flags and Notification.FLAG_ONGOING_EVENT)
         assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
-        assertEquals("2 项", notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT))
-        assertNull(notification.publicVersion.bigContentView)
+        assertEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
+        assertNull(notification.publicVersion)
         assertEquals(StashWindowActivity::class.java.name, shadowOf(notification.contentIntent).savedIntent.component!!.className)
         val json = params()
+        val wrapped = JSONObject(notification.extras.getString("miui.focus.param")!!)
+        assertEquals(json.toString(), wrapped.getJSONObject("param_v2").toString())
+        assertTrue(json.getJSONObject("param_island").has("smallIslandArea"))
+        assertTrue(json.has("baseInfo"))
+        assertTrue(json.getString("ticker").startsWith("中转站"))
         assertEquals(1, json.getInt("protocol"))
         assertEquals("template_v2", json.getString("scene"))
         assertTrue(json.getBoolean("enableFloat"))
@@ -144,6 +148,33 @@ class StashFocusIslandTest {
             assertEquals(android.view.View.GONE, card.findViewById<ViewGroup>(R.id.stash_line_2).visibility)
         }
     }
+    @Test fun freshPostsRotateTheKeyAndSilentUpdatesReuseIt() = runBlocking {
+        StashStore(app).use { it.addText("第一条") }
+        island.refresh(added = true).join()
+        assertEquals(1, manager.activeNotifications.size)
+        island.refresh(added = true).join()
+        assertEquals(1, manager.activeNotifications.size)
+        island.refresh().join()
+        assertEquals(1, manager.activeNotifications.size)
+        assertEquals("1 项", current().extras.getString("miui.focus.ticker")!!.substringAfter("· "))
+    }
+
+    @Test fun previewPostsWhenTheStashIsEmptyWithoutWritingEntries() = runBlocking {
+        assertTrue(manager.activeNotifications.isEmpty())
+        island.preview().join()
+        val notification = current()
+        assertEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
+        assertEquals("样式预览", notification.extras.getCharSequence(Notification.EXTRA_TEXT))
+        val json = JSONObject(notification.extras.getString("miui.focus.param.custom")!!)
+        assertTrue(json.getJSONObject("param_island").has("bigIslandArea"))
+        StashStore(app).use { assertEquals(0, it.listEntries().size) }
+    }
+
+    @Test fun focusCapabilityQueriesDegradeWithoutTheSystemProvider() {
+        assertFalse(island.hasFocusPermission(app))
+        assertEquals(0, island.focusProtocolVersion(app))
+    }
+
     @Test fun disabledNotificationsAndDeniedPermissionSkipPosting() = runBlocking {
         StashStore(app).use { it.addText("保留") }
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)

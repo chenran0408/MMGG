@@ -529,6 +529,18 @@ internal fun portalSettingEntries(
         )
     }
     entries += pressEntries.single { it.id == "press.tile" }
+    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) StashFocusIslandNotifier.refresh() }
+    val requestNotifications = {
+        if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            StashFocusIslandNotifier.refresh()
+        } else {
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站与分词",
         icon = MiuixIcons.Symbol.NotificationsStatusBar.toImageVector(),
         summary = "拖到顶部松手存入。开启通知后，点开超级岛进入中转站拖出图文",
@@ -538,8 +550,37 @@ internal fun portalSettingEntries(
             title = title,
             summary = summary,
             checked = settings.stashIslandEnabled,
-            onCheckedChange = { checked -> persist { _ -> setStashIslandEnabled(checked) } },
+            onCheckedChange = { checked ->
+                persist { _ -> setStashIslandEnabled(checked) }
+                if (checked) requestNotifications()
+            },
             enabled = enabled,
+        )
+    }
+    row("stash.preview", "发送样式预览岛", SettingModule.PORTAL, "中转站与分词",
+        icon = MiuixIcons.Symbol.NotificationsStatusBar.toImageVector(),
+        keywords = "超级岛 样式预览 预览岛 焦点通知 示例",
+    ) { _, _, enabled ->
+        var sent by remember { mutableStateOf(false) }
+        val ready = StashFocusIslandNotifier.access(context) == StashFocusIslandNotifier.Access.READY
+        ArrowPreference(
+            title = "发送样式预览岛",
+            enabled = enabled,
+            summary = when {
+                sent -> "已发送，预览会自动关闭"
+                !ready -> "需要先允许通知，点此申请"
+                !StashFocusIslandNotifier.hasFocusPermission(context) ->
+                    "系统未放行焦点通知（协议 v${StashFocusIslandNotifier.focusProtocolVersion(context)}），可能只显示普通通知"
+                else -> "示例不会改动中转站内容，45 秒后自动关闭"
+            },
+            onClick = {
+                if (StashFocusIslandNotifier.access(context) == StashFocusIslandNotifier.Access.READY) {
+                    StashFocusIslandNotifier.preview()
+                    sent = true
+                } else {
+                    requestNotifications()
+                }
+            },
         )
     }
     row("stash.notifications", "中转站通知", SettingModule.PORTAL, "中转站与分词",
@@ -561,7 +602,12 @@ internal fun portalSettingEntries(
         ArrowPreference(title = title, enabled = enabled, summary = when (access) {
             StashFocusIslandNotifier.Access.APP_BLOCKED -> "通知未授权，点此允许通知"
             StashFocusIslandNotifier.Access.CHANNEL_BLOCKED -> "通知类别已关闭，点此开启「超级岛中转站」"
-            StashFocusIslandNotifier.Access.READY -> if (settings.stashIslandEnabled) "通知已开启，超级岛显示由系统决定" else "通知已允许，超级岛中转站未开启"
+            StashFocusIslandNotifier.Access.READY -> buildString {
+                append(if (settings.stashIslandEnabled) "通知已开启" else "通知已允许，超级岛中转站未开启")
+                append(" · 焦点")
+                append(if (StashFocusIslandNotifier.hasFocusPermission(context)) "已放行" else "未放行")
+                append(" · 协议 v").append(StashFocusIslandNotifier.focusProtocolVersion(context))
+            }
         }, onClick = { context.startActivity(StashFocusIslandNotifier.settingsIntent(context)) })
     }
     val openStash = { StashOverlayPanel.show(context); Unit }
