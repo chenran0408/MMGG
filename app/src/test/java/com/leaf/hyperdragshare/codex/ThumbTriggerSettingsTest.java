@@ -15,6 +15,16 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest = Config.NONE, sdk = 35)
 public final class ThumbTriggerSettingsTest {
+    @Test public void listenerFollowsEitherGesture() {
+        Context context = RuntimeEnvironment.getApplication();
+        for (boolean single : new boolean[]{false, true}) {
+            for (boolean dual : new boolean[]{true, false}) {
+                ThumbTriggerSettings.updateGestures(context, single, dual);
+                assertEquals(single || dual, ThumbTriggerSettings.read(context).enabled);
+            }
+        }
+    }
+
     @Test public void missingCalibrationDoesNotBlockEnableOrProviderRoundTrip() {
         Context context = RuntimeEnvironment.getApplication();
         context.getSharedPreferences("drag_share_settings", Context.MODE_PRIVATE).edit().clear().commit();

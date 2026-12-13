@@ -36,6 +36,12 @@ public final class ThumbTriggerSettings {
         return new ThumbTriggerSettings(bundle.getBoolean(KEY_ENABLED, false));
     }
 
+    static boolean updateGestures(Context context, boolean singleEnabled, boolean dualEnabled) {
+        boolean enabled = singleEnabled || dualEnabled;
+        setEnabled(context, enabled);
+        return enabled;
+    }
+
     public static void setEnabled(Context context, boolean enabled) {
         preferences(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
         notifySettingsChanged(context);

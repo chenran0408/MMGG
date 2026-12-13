@@ -140,7 +140,7 @@ private fun HoneycombEditorScreen(configStore: ConfigStore, onBack: () -> Unit) 
             },
         ) { contentPadding ->
             Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
-                if (LocalHyperTheme.current.dynamicBackground) {
+                if (com.hyperglass.ui.util.LocalAnimateBackground.current && LocalHyperTheme.current.dynamicBackground) {
                     BgEffectBackground(dynamicBackground = true, modifier = Modifier.fillMaxSize(), alpha = { 0.52f }) { }
                 }
                 HoneycombEditorContent(

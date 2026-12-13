@@ -10,6 +10,7 @@ internal fun backTapSavedMessage(portalEnabled: Boolean?, pendingRestart: Boolea
 /** Pure display decisions shared by the home status card and diagnostics page. */
 internal data class ActivationPresentation(
     val overallState: ActivationState,
+    val homeState: ActivationState,
     val homeTitle: String,
     val homeSummary: String?,
     val rootRows: List<Pair<String, String>>,
@@ -26,6 +27,8 @@ internal fun activationPresentation(
     checking: Boolean,
     portalInstalled: Boolean?,
     aicrInstalled: Boolean?,
+    serviceConnected: Boolean = true,
+    restartPending: Boolean = false,
 ): ActivationPresentation {
     val state = when {
         checking || snapshot == null -> ActivationState.CHECKING
@@ -38,10 +41,6 @@ internal fun activationPresentation(
     val portalConnected = result?.injection == ActivationEvidence.READY
     val portalRoot = result?.portalRoot?.takeIf { includePortal && portalInstalled != false && portalConnected }
     val portalRootDaemonUnreachable = portalInstalled != false && result?.portalRootDaemonUnreachable == true
-    val rootChecks = buildList {
-        if (moduleRoot.needsRootCheck()) add("MMGG")
-        if (!portalRootDaemonUnreachable && portalRoot?.needsRootCheck() == true) add("小米传送门")
-    }
     val rootRows = buildList {
         if (moduleRoot != ActivationEvidence.NOT_APPLICABLE) add("MMGG" to rootDetail(moduleRoot))
         if (includePortal) add("小米传送门" to when {
@@ -55,40 +54,9 @@ internal fun activationPresentation(
             add("小米传送门" to "等待 LSPosed 连接。启用「传送门与大爆炸」后，需要单独允许小米传送门使用 Root")
         }
     }
-    val waitingForPortal = result != null && includePortal && !portalConnected &&
-        result.injection != ActivationEvidence.NOT_APPLICABLE
     val pendingSummary = result?.pendingPortalEnabled?.let {
         if (it) "已保存，软重启 Android 后启用传送门与大爆炸" else "已保存，软重启 Android 后关闭传送门与大爆炸"
     }
-    val homeTitle = when {
-        rootChecks.isNotEmpty() -> "检查 Root 授权"
-        pendingSummary != null -> "传送门更改待生效"
-        portalRootDaemonUnreachable -> "小米传送门连不上 Root 守护进程"
-        else -> when (state) {
-            ActivationState.CHECKING -> "正在检查运行状态"
-            ActivationState.NORMAL -> "运行状态正常"
-            ActivationState.NEEDS_ACTION -> "有功能需要处理"
-            ActivationState.UNKNOWN -> "部分状态待确认"
-            ActivationState.NOT_APPLICABLE -> "运行状态"
-        }
-    }
-    val homeSummary = when {
-        rootChecks.size == 2 -> "请在 Root 管理器中分别核对 MMGG 和小米传送门的授权"
-        rootChecks.isNotEmpty() && waitingForPortal && portalInstalled != false ->
-            "请先在 Root 管理器中核对 MMGG 的授权，小米传送门连接后单独检查"
-        rootChecks.isNotEmpty() -> "请打开 Root 管理器，核对「${rootChecks.single()}」的授权"
-        pendingSummary != null -> pendingSummary
-        portalRootDaemonUnreachable -> "请检查手机上已安装的 Root 版本，或导出诊断 ZIP"
-        waitingForPortal -> if (portalInstalled == false) "小米传送门未安装"
-            else "等待小米传送门连接后检查其 Root 授权"
-        state == ActivationState.NEEDS_ACTION -> buildList {
-            if (snapshot?.portalFeature == ActivationState.NEEDS_ACTION) add("传送门取词与拖拽")
-            if (snapshot?.overlayPermission == ActivationEvidence.UNAVAILABLE) add("部分悬浮工具")
-            if (snapshot?.pressFeature == ActivationState.NEEDS_ACTION) add("按压取词")
-        }.distinct().joinToString("、").takeIf { it.isNotBlank() }?.let { "可能影响 $it" }
-        else -> null
-    }
-
     val missingPermissions = buildList {
         if (result?.overlayPermission == ActivationEvidence.UNAVAILABLE) add("悬浮窗")
     }
@@ -100,6 +68,29 @@ internal fun activationPresentation(
         || result.portalService == ActivationEvidence.UNAVAILABLE
         || result.rootInput == ActivationEvidence.UNAVAILABLE
         || (result.thumbTriggerEnabled && result.pressReader == ActivationEvidence.UNAVAILABLE))
+    val homeSummary = when {
+        result == null -> null
+        pendingSummary != null -> pendingSummary
+        restartPending -> "软重启 Android 以应用更改"
+        !serviceConnected -> "LSPosed 服务未连接，请检查模块是否启用"
+        moduleRoot == ActivationEvidence.UNAVAILABLE -> "请在 Root 管理器中检查 MMGG 授权"
+        missingPermissions.isNotEmpty() -> "请允许 MMGG 显示悬浮窗"
+        includePortal && portalInstalled == false -> "请安装小米传送门"
+        portalRootDaemonUnreachable -> "小米传送门连不上 Root 守护进程"
+        portalRoot == ActivationEvidence.UNAVAILABLE -> "请在 Root 管理器中检查小米传送门授权"
+        portalNeedsReload -> "请重载小米传送门并检查作用域"
+        else -> null
+    }
+    val homeState = when {
+        homeSummary != null -> ActivationState.NEEDS_ACTION
+        state == ActivationState.CHECKING -> ActivationState.CHECKING
+        else -> ActivationState.NORMAL
+    }
+    val homeTitle = when (homeState) {
+        ActivationState.NEEDS_ACTION -> "需要处理"
+        ActivationState.CHECKING -> "检查中"
+        else -> "正常运行"
+    }
     val hasUnknown = (result?.let {
         listOf(
             it.root,
@@ -122,6 +113,7 @@ internal fun activationPresentation(
 
     return ActivationPresentation(
         overallState = state,
+        homeState = homeState,
         homeTitle = homeTitle,
         homeSummary = homeSummary,
         rootRows = rootRows,
@@ -133,9 +125,6 @@ internal fun activationPresentation(
         pendingPortalSummary = pendingSummary,
     )
 }
-
-private fun ActivationEvidence.needsRootCheck(): Boolean =
-    this == ActivationEvidence.UNAVAILABLE || this == ActivationEvidence.UNKNOWN
 
 private fun rootDetail(evidence: ActivationEvidence): String = when (evidence) {
     ActivationEvidence.READY -> "已授权"

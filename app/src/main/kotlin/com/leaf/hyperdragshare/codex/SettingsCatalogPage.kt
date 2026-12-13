@@ -1,6 +1,10 @@
 package com.leaf.hyperdragshare.codex
 
 import androidx.compose.foundation.lazy.itemsIndexed
+import com.hyperglass.ui.util.FoldUnder
+import com.hyperglass.ui.util.LocalAnimateBackground
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import com.hyperglass.ui.theme.LocalHyperTheme
 import com.hyperglass.ui.util.firstCard
 import android.content.Context
@@ -14,9 +18,7 @@ import com.hyperglass.ui.util.PageScaffold
 import com.hyperglass.ui.util.nextCard
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
@@ -35,8 +37,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Activity
 import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -78,16 +78,21 @@ internal fun SettingsHomePage(
     val focus = LocalFocusManager.current
     val service by HookFeatureService.service.collectAsState()
     val queries = rememberCatalogQueries()
+    val generalGroups = remember(directory) {
+        directory.filter { it.module == SettingModule.GENERAL }.groupBy { it.group }
+    }
     val catalog: @Composable HyperTabScope.(CatalogTab) -> Unit = { tab ->
         val (query, onQueryChange) = queries.getValue(tab)
         val searching = query.isNotBlank()
-        val results = if (searching) directory.filter { it.matches(query) } else emptyList()
+        val results = remember(directory, query) {
+            if (searching) directory.filter { it.matches(query) } else emptyList()
+        }
         BackHandler(enabled = isSelected && isCurrent && query.isNotEmpty()) {
             focus.clearFocus()
             onQueryChange("")
         }
         PageScaffold(tab.title, isBlurEnabled, bottomPadding) {
-            item("search") {
+            item("search", contentType = "search") {
                 SearchBar(
                     modifier = Modifier.firstCard(),
                     inputField = {
@@ -105,16 +110,16 @@ internal fun SettingsHomePage(
             if (searching) {
                 val showDiagnostics = matchesRuntimeDiagnostics(query)
                 val count = results.size + if (showDiagnostics) 1 else 0
-                item("search-count") {
+                item("search-count", contentType = "search-count") {
                     SmallTitle(if (count == 0) "没有找到相关设置" else "找到 $count 项设置")
                 }
-                if (showDiagnostics) item("runtime.diagnostics") {
+                if (showDiagnostics) item("runtime.diagnostics", contentType = "runtime.diagnostics") {
                     AppCard(Modifier.nextCard()) {
                         SettingsNavigationPreference("运行诊断", "首页 › 运行状态", MiuixIcons.Symbol.Activity.toImageVector(),
                             onClick = { focus.clearFocus(); onOpenDiagnostics() })
                     }
                 }
-                items(results, key = { it.id }) { entry ->
+                items(results, key = { it.id }, contentType = { "result" }) { entry ->
                     AppCard(Modifier.nextCard()) {
                         SettingsNavigationPreference(entry.title,
                             entry.location,
@@ -126,18 +131,20 @@ internal fun SettingsHomePage(
                     }
                 }
             } else if (tab == CatalogTab.HOME) {
-                item("status") {
+                item("status", contentType = "status") {
                     val snapshot = activation.snapshot
-                    val status = activationPresentation(snapshot, activation.checking,
-                        activation.portalInstalled, activation.aicrInstalled)
+                    val status = activationPresentation(snapshot, activation.refreshing,
+                        activation.portalInstalled, activation.aicrInstalled,
+                        serviceConnected = service != null,
+                        restartPending = directory.any { it.id.startsWith("runtime.apply.") })
                     BentoHeroGrid(
                         BentoStatusCardSpec(
-                            when (status.overallState) {
+                            when (status.homeState) {
                                 ActivationState.NORMAL -> BentoStatus.Active
                                 ActivationState.NEEDS_ACTION -> BentoStatus.Warning
                                 else -> BentoStatus.Neutral
                             }, status.homeTitle,
-                            status.homeSummary ?: "Root ${snapshot?.root.label()}\n${serviceConnectionLabel(service != null)}",
+                            status.homeSummary ?: if (activation.refreshing) "正在检查运行环境" else serviceConnectionLabel(service != null),
                             onClick = onOpenDiagnostics,
                         ),
                         BentoMetricCardSpec(if (activation.refreshing) "检查中" else snapshot?.injection.label(), "传送门注入"),
@@ -145,7 +152,7 @@ internal fun SettingsHomePage(
                         modifier = Modifier.nextCard(),
                     )
                 }
-                item("quick") {
+                item("quick", contentType = "quick") {
                     AppCard(Modifier.nextCard()) {
                         val stash = directory.first { it.id == "stash.open" }
                         SettingsNavigationPreference("打开中转站", stash.prerequisite,
@@ -155,7 +162,7 @@ internal fun SettingsHomePage(
                     }
                 }
             } else if (tab == CatalogTab.FEATURES) {
-                item("modules") {
+                item("modules", contentType = "modules") {
                     AppCard(Modifier.nextCard()) {
                         for (module in SettingModule.entries) {
                             if (module == SettingModule.GENERAL) continue
@@ -169,9 +176,8 @@ internal fun SettingsHomePage(
                     }
                 }
             } else {
-                val general = directory.filter { it.module == SettingModule.GENERAL }
-                general.groupBy { it.group }.forEach { (group, rows) ->
-                    item(group) {
+                generalGroups.forEach { (group, rows) ->
+                    item(group, contentType = "settings-group") {
                         Column(Modifier.nextCard()) {
                             SettingsSectionTitle(group, settingGroupIcon(SettingModule.GENERAL, group))
                             AppCard {
@@ -188,7 +194,7 @@ internal fun SettingsHomePage(
         HyperTab("功能", MiuixIcons.Symbol.GridView.toImageVector(), false) { catalog(CatalogTab.FEATURES) },
         HyperTab("设置", SettingModule.GENERAL.icon, false) { catalog(CatalogTab.SETTINGS) },
     ), theme)
-    FirstRunGuide(context, onOpenDiagnostics = onOpenDiagnostics)
+    if (isCurrent && LocalAnimateBackground.current) FirstRunGuide(context, onOpenDiagnostics = onOpenDiagnostics)
 }
 
 internal fun SettingModule.featureSummary() = when (this) {
@@ -248,67 +254,59 @@ private fun StandardSettingsModulePage(
     onBack: () -> Unit,
 ) {
     val listState = rememberSettingsListState(scrollPositions, settingsModuleListKey(module))
-    // Keep inactive parameters out of the normal page; search can still reveal one
-    // with its prerequisite instead of enabling the feature on the user's behalf.
-    val visibleEntries = entries.filter { it.enabled || it.prerequisite == null || it.id == focusId }
-    val groups = visibleEntries.groupBy { it.group }
-    var collapsedGroups by rememberSaveable(module) {
-        mutableStateOf(defaultCollapsedSettingGroups(module).toList())
-    }
-    // Headers and rows share the same flattened order used by LazyColumn.
-    val rowKeys = settingEntryListKeys(visibleEntries, collapsedGroups.toSet())
-    val focusTarget = settingsFocusTarget(rowKeys, focusId)
-    var focusHandled by rememberSaveable(module, focusId) { mutableStateOf(false) }
+    GroupedSettings(module.title, entries, focusId, listState, onBack)
+}
+
+@Composable
+private fun GroupedSettings(
+    title: String,
+    entries: List<SettingEntry>,
+    focusId: String?,
+    listState: LazyListState,
+    onBack: () -> Unit,
+) {
+    val groups = remember(entries) { entries.groupBy { it.group }.entries.toList() }
     val highlighted by rememberSearchHighlight(focusId)
-    LaunchedEffect(focusId, collapsedGroups) {
-        val focusGroup = pendingFocusGroup(visibleEntries, focusId, focusHandled) ?: return@LaunchedEffect
-        if (focusGroup in collapsedGroups) {
-            collapsedGroups = collapsedGroups - focusGroup
-            return@LaunchedEffect
-        }
-        val index = focusTarget.index ?: error("Setting is no longer registered: $focusId")
-        listState.scrollToItem(index)
-        focusHandled = true
+    var handled by rememberSaveable(focusId) { mutableStateOf(false) }
+    val target = pendingFocusGroup(entries, focusId, handled)
+    LaunchedEffect(target) {
+        if (target != null) listState.scrollToItem(groups.indexOfFirst { it.key == target })
     }
-    PageScaffold(
-        title = module.title,
-        isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
-        onBack = onBack,
-        listState = listState,
-    ) {
-        groups.forEach { (group, rows) ->
-            item("group:$group") {
-                val expanded = group !in collapsedGroups
-                Row(Modifier
-                    .fillMaxWidth()
-                    .clickable { collapsedGroups = if (expanded) collapsedGroups + group else collapsedGroups - group }
-                    .padding(start = 28.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(settingGroupIcon(module, group), contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onBackgroundVariant, modifier = Modifier.size(18.dp))
-                    SmallTitle(group, insideMargin = PaddingValues(start = 8.dp))
-                    Spacer(Modifier.weight(1f))
-                    Icon(
-                        if (expanded) MiuixIcons.Symbol.ExpandLess.toImageVector() else MiuixIcons.Symbol.ExpandMore1.toImageVector(),
-                        contentDescription = if (expanded) "收起" else "展开",
-                        tint = MiuixTheme.colorScheme.onBackgroundVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            if (group !in collapsedGroups) {
-                items(rows, key = { it.id }) { entry ->
-                    AppCard(Modifier.nextCard()) {
-                        Column(Modifier.background(if (highlighted == entry.id)
-                            MiuixTheme.colorScheme.primary.copy(alpha = .14f)
-                            else androidx.compose.ui.graphics.Color.Transparent)) {
-                            SettingRow(entry)
-                            if (!entry.enabled && entry.prerequisite != null) Text(entry.prerequisite,
-                                modifier = Modifier.padding(start = 64.dp, end = 16.dp, bottom = 12.dp),
-                                fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    PageScaffold(title, LocalHyperTheme.current.isBlurEnabled, onBack = onBack, listState = listState) {
+        itemsIndexed(groups, key = { _, group -> group.key }, contentType = { _, _ -> "settings-group" }) { index, (group, rows) ->
+            FoldUnder(visible = rows.any { it.visibleFor(highlighted) }, settled = true) {
+                Column(if (index == 0) Modifier.firstCard() else Modifier.nextCard()) {
+                    SmallTitle(group)
+                    AppCard {
+                        for (entry in rows) key(entry.id) {
+                            FoldUnder(visible = entry.visibleFor(highlighted), settled = true) {
+                                val focused = highlighted == entry.id
+                                val requester = remember { BringIntoViewRequester() }
+                                if (target == group && entry.id == focusId) {
+                                    LaunchedEffect(focusId) {
+                                        withFrameNanos { }
+                                        requester.bringIntoView()
+                                        handled = true
+                                    }
+                                }
+                                Column(Modifier.bringIntoViewRequester(requester).background(
+                                    if (focused) MiuixTheme.colorScheme.primary.copy(alpha = .14f)
+                                    else androidx.compose.ui.graphics.Color.Transparent,
+                                )) {
+                                    SettingRow(entry)
+                                    if (!entry.enabled && entry.prerequisite != null) Text(entry.prerequisite,
+                                        modifier = Modifier.padding(start = 64.dp, end = 16.dp, bottom = 12.dp),
+                                        fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+        if (entries.isNotEmpty() && entries.none { it.visibleFor(highlighted) }) {
+            item("prerequisite", contentType = "prerequisite") {
+                AppCard(Modifier.firstCard()) { BasicComponent(title = entries.firstNotNullOf { it.prerequisite }) }
             }
         }
     }
@@ -326,8 +324,6 @@ private fun GestureSettingsModulePage(
     val categories = GESTURE_SETTING_CATEGORIES
     val focusedCategory = remember(entries, focusId) { gestureFocusCategoryId(entries, focusId) }
     var selectedCategoryId by rememberSaveable(focusId) { mutableStateOf(focusedCategory) }
-    var focusHandled by rememberSaveable(focusId) { mutableStateOf(false) }
-    val highlighted by rememberSearchHighlight(focusId)
     val stateHolder = rememberSaveableStateHolder()
     val rootListState = rememberSettingsListState(scrollPositions, GESTURE_CATEGORIES_LIST_KEY)
     val category = categories.firstOrNull { it.id == selectedCategoryId }
@@ -351,7 +347,7 @@ private fun GestureSettingsModulePage(
             onBack = back,
             listState = rootListState,
         ) {
-            itemsIndexed(categories, key = { _, item -> item.id }) { index, item ->
+            itemsIndexed(categories, key = { _, item -> item.id }, contentType = { _, _ -> "category" }) { index, item ->
                 AppCard(if (index == 0) Modifier.firstCard() else Modifier.nextCard()) {
                     SettingsNavigationPreference(
                         item.title,
@@ -363,70 +359,10 @@ private fun GestureSettingsModulePage(
             }
         }
     } else {
-        val allEntries = entriesForGestureCategory(entries, category)
-        val categoryEntries = visibleGestureEntries(allEntries, focusId)
-        var collapsedGroups by rememberSaveable(category.id) {
-            mutableStateOf(emptyList<String>())
-        }
+        val rows = remember(entries, category) { entriesForGestureCategory(entries, category) }
         stateHolder.SaveableStateProvider(category.id) {
             val listState = rememberSettingsListState(scrollPositions, gestureCategoryListKey(category.id))
-            LaunchedEffect(focusId, category.id, collapsedGroups) {
-                val focusGroup = pendingFocusGroup(categoryEntries, focusId, focusHandled) ?: return@LaunchedEffect
-                if (focusGroup in collapsedGroups) {
-                    collapsedGroups = collapsedGroups - focusGroup
-                    return@LaunchedEffect
-                }
-                val index = settingEntryListIndex(categoryEntries, requireNotNull(focusId), collapsedGroups.toSet())
-                if (index != null) listState.scrollToItem(index)
-                focusHandled = true
-            }
-            PageScaffold(
-                title = category.title,
-                isBlurEnabled = LocalHyperTheme.current.isBlurEnabled,
-                onBack = back,
-                listState = listState,
-            ) {
-                if (categoryEntries.isEmpty()) allEntries.firstNotNullOfOrNull { it.prerequisite }?.let { reason ->
-                    item("prerequisite") {
-                        AppCard(Modifier.firstCard()) { BasicComponent(title = reason) }
-                    }
-                }
-                categoryEntries.groupBy { it.group }.forEach { (group, rows) ->
-                    item("group:$group") {
-                        val expanded = group !in collapsedGroups
-                        Row(Modifier
-                            .fillMaxWidth()
-                            .clickable { collapsedGroups = if (expanded) collapsedGroups + group else collapsedGroups - group }
-                            .padding(start = 28.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(settingGroupIcon(SettingModule.GESTURES, group), contentDescription = null,
-                                tint = MiuixTheme.colorScheme.onBackgroundVariant, modifier = Modifier.size(18.dp))
-                            SmallTitle(group, insideMargin = PaddingValues(start = 8.dp))
-                            Spacer(Modifier.weight(1f))
-                            Icon(
-                                if (expanded) MiuixIcons.Symbol.ExpandLess.toImageVector() else MiuixIcons.Symbol.ExpandMore1.toImageVector(),
-                                contentDescription = if (expanded) "收起" else "展开",
-                                tint = MiuixTheme.colorScheme.onBackgroundVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    if (group !in collapsedGroups) {
-                        items(rows, key = { it.id }) { entry ->
-                            AppCard(Modifier.nextCard()) {
-                                Column(Modifier.background(if (highlighted == entry.id)
-                                    MiuixTheme.colorScheme.primary.copy(alpha = .14f)
-                                    else androidx.compose.ui.graphics.Color.Transparent)) {
-                                    SettingRow(entry)
-                                    if (!entry.enabled && entry.prerequisite != null) Text(entry.prerequisite,
-                                        modifier = Modifier.padding(start = 64.dp, end = 16.dp, bottom = 12.dp),
-                                        fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            GroupedSettings(category.title, rows, focusId, listState, back)
         }
     }
 }

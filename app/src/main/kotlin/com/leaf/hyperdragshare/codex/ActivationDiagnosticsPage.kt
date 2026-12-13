@@ -33,7 +33,7 @@ internal fun diagnosticImpact(snapshot: ActivationSnapshot?, status: ActivationP
         status.missingSoftware.isNotEmpty() -> status.missingSoftware.first().let { (name, impact) ->
             "缺少$name。$impact"
         }
-        snapshot.portalRootDaemonUnreachable -> "按压取词无法连接 Root 守护进程。${status.homeSummary}"
+        snapshot.portalRootDaemonUnreachable -> "按压取词无法连接 Root 守护进程。请检查手机上已安装的 Root 版本，或导出诊断 ZIP。"
         status.portalNeedsReload -> when {
             snapshot.injection == ActivationEvidence.UNAVAILABLE -> "传送门取词与拖拽受影响，当前版本的模块注入不可用。"
             snapshot.portalService == ActivationEvidence.UNAVAILABLE -> "传送门服务不可用，取词与拖拽受影响。"

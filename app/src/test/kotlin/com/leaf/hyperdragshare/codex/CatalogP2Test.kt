@@ -80,7 +80,7 @@ class CatalogP2Test {
         val group = pendingFocusGroup(listOf(row), row.id, false)
         assertEquals(row.group, group)
         collapsed.value = collapsed.value - row.group
-        assertEquals(1, settingEntryListIndex(listOf(row), row.id, collapsed.value.toSet()))
+        assertEquals(0, settingEntryListIndex(listOf(row), row.id))
         val dispatcher = android.os.Handler(activity.mainLooper).asCoroutineDispatcher()
         val frames = BroadcastFrameClock()
         val scope = CoroutineScope(dispatcher + frames)
@@ -113,6 +113,7 @@ class CatalogP2Test {
     }
 
     @Test fun eachDurationFollowsItsOwnSwitchAndRemainsSearchable() {
+        ThumbTriggerSettings.setEnabled(activity, true)
         val catalogs = mutableMapOf<Pair<Boolean, Boolean>, List<SettingEntry>>()
         compose {
             for (single in listOf(true, false)) {
@@ -138,26 +139,24 @@ class CatalogP2Test {
     }
 
     @Test fun bothDurationsAreEditableAndSavedIndependentlyAcrossTriggerStates() {
-        val enabled = mutableStateOf(false)
         var entries = emptyList<SettingEntry>()
-        ThumbTriggerSettings.setEnabled(activity, false)
-        compose {
-            key(enabled.value) {
-                val rows = portalSettingEntries(activity, DragShareSettings.readLocal(activity), true, true, false,
-                    {}, {}, {}, {}, {}, {}, { error("Unexpected save") })
-                SideEffect { entries = rows }
-            }
+        fun openPage() = compose {
+            val rows = portalSettingEntries(activity, DragShareSettings.readLocal(activity), true, true, false,
+                {}, {}, {}, {}, {}, {}, { error("Unexpected save") })
+            SideEffect { entries = rows }
         }
+        ThumbTriggerSettings.setEnabled(activity, false)
+        openPage()
         fun durations() = entries.filter { it.id in listOf("press.duration", "drag.twoFingerLongPressTimeout") }
             .filter { it.enabled && it.prerequisite == null }.map { it.id }
-        val ids = durations()
-        assertEquals(2, ids.size)
+        assertEquals(2, entries.count { it.id == "press.duration" || it.id == "drag.twoFingerLongPressTimeout" })
+        assertTrue(durations().isEmpty())
         DragShareSettings.readLocal(activity).toBuilder().setAccessibilityLongPressTimeoutMillis(850).build().saveLocal(activity)
         DragShareSettings.readLocal(activity).toBuilder().setTwoFingerLongPressTimeoutMillis(1200).build().saveLocal(activity)
         ThumbTriggerSettings.setEnabled(activity, true)
-        enabled.value = true
-        ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(100))
-        assertEquals(ids, durations())
+        view.disposeComposition()
+        openPage()
+        assertEquals(2, durations().size)
         val saved = DragShareSettings.readLocal(activity)
         assertEquals(850, saved.accessibilityLongPressTimeoutMillis)
         assertEquals(1200, saved.twoFingerLongPressTimeoutMillis)

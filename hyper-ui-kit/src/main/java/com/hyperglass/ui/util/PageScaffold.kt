@@ -251,9 +251,11 @@ private fun PageScaffoldOs3(
 
 internal fun os3PageOwnsPopupHost(hasRootHost: Boolean) = !hasRootHost
 
+val LocalAnimateBackground = androidx.compose.runtime.compositionLocalOf { true }
+
 @Composable
 private fun PageGlow() {
-    if (LocalDynamicBackground.current) {
+    if (LocalAnimateBackground.current && LocalDynamicBackground.current) {
         BgEffectBackground(dynamicBackground = true, modifier = Modifier.fillMaxSize(), alpha = { 0.52f }) { }
     }
 }

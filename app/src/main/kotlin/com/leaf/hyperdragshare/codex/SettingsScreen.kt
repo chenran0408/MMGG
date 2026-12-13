@@ -1,6 +1,8 @@
 package com.leaf.hyperdragshare.codex
 
 import android.app.Activity
+import androidx.compose.runtime.derivedStateOf
+import com.hyperglass.ui.util.LocalAnimateBackground
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -103,7 +105,13 @@ private val settingsBackStackSaver = listSaver<SnapshotStateList<NavKey>, Settin
 )
 
 @Composable
-fun DragShareSettingsApp(context: Context, theme: HyperThemeState, openGestures: Boolean = false) {
+fun DragShareSettingsApp(
+    context: Context,
+    theme: HyperThemeState,
+    openGestures: Boolean = false,
+    welcomeVisible: Boolean = false,
+    onWelcome: () -> Unit = {},
+) {
     var settings by remember { mutableStateOf(DragShareSettings.readLocal(context)) }
     val backStack = rememberSaveable(saver = settingsBackStackSaver) { mutableStateListOf<NavKey>(SettingsRoute.Main).apply {
         if (openGestures) add(SettingsRoute.Module(SettingModule.GESTURES))
@@ -144,125 +152,169 @@ fun DragShareSettingsApp(context: Context, theme: HyperThemeState, openGestures:
             context, legacyGestureEnabled,
             onApply = { runtimeAction = RuntimeAction.Android },
         )
-        val activationMonitor = rememberActivationMonitor(context, featureFlags?.portal, portalRestartPending)
-        val directory = (featureEntries + portalSettingEntries(context, settings,
-            overlayGranted = activationMonitor.overlayGranted,
+        val pressListening = rememberPressListening(context)
+        val activationMonitor = rememberActivationMonitor(context, featureFlags?.portal,
+            portalRestartPending, pressListening.value)
+        val previewActive by remember(backStack) {
+            derivedStateOf {
+                gestureCategoryId == "bottom" &&
+                    (backStack.lastOrNull() as? SettingsRoute.Module)?.module == SettingModule.GESTURES
+            }
+        }
+        val portalEntries = portalSettingEntries(context, settings,
+            overlayGranted = activationMonitor.overlayGranted, pressListening = pressListening,
             portalEnabled = featureFlags?.portal, portalRestartPending = portalRestartPending,
             onOpenVisibility = { backStack.add(SettingsRoute.Visibility) },
             onOpenOrder = { backStack.add(SettingsRoute.Order) },
             onOpenBlacklist = { backStack.add(SettingsRoute.Blacklist) },
             onOpenGames = { backStack.add(SettingsRoute.Games) },
-            onOpenAbout = { backStack.add(SettingsRoute.About) }, persist = persist,
+            onOpenAbout = { backStack.add(SettingsRoute.About) }, onWelcome = onWelcome, persist = persist,
             onOpenProblemDiagnostics = { backStack.add(SettingsRoute.ProblemDiagnostics) },
-        ) + gestureSettingEntries(
+        )
+        val gestureEntries = gestureSettingEntries(
             context,
             gesturesEnabled = featureFlags?.gestures(legacyGestureEnabled) ?: legacyGestureEnabled,
             onManageTargets = openTargets,
-            previewPageActive = (backStack.lastOrNull() as? SettingsRoute.Module)?.module
-                == SettingModule.GESTURES
-                && gestureCategoryId == "bottom",
-        )).sortedWith(
-            compareBy({ it.module.ordinal }, { it.module.groups.indexOf(it.group) }))
+            previewPageActive = previewActive,
+        )
+        val directory = remember(featureEntries, portalEntries, gestureEntries, featureFlags) {
+            settingsDirectory(featureEntries, portalEntries, gestureEntries, featureFlags)
+        }
         val currentDirectory = rememberUpdatedState(directory)
         val currentSettings = rememberUpdatedState(settings)
         val currentPersist = rememberUpdatedState(persist)
         val currentActivationMonitor = rememberUpdatedState(activationMonitor)
+        val showingWelcome = rememberUpdatedState(welcomeVisible)
+        @Composable
+        fun Route(route: NavKey, content: @Composable () -> Unit) {
+            val visible = !showingWelcome.value && backStack.lastOrNull() == route
+            CompositionLocalProvider(LocalAnimateBackground provides visible, content = content)
+        }
         val settingsEntryProvider = remember(backStack) {
             entryProvider<NavKey> {
                 entry(SettingsRoute.Main) {
-                    SettingsHomePage(
-                        context, currentDirectory.value,
-                        currentTheme.value,
-                        isCurrent = backStack.lastOrNull() == SettingsRoute.Main,
-                        activation = currentActivationMonitor.value,
-                        onOpenDiagnostics = { backStack.add(SettingsRoute.Diagnostics) },
-                        onOpenModule = { backStack.add(SettingsRoute.Module(it)) },
-                        onOpenResult = { entry -> entry.openSearchResult()?.let { backStack.add(it) } },
-                    )
+                    Route(SettingsRoute.Main) {
+                        SettingsHomePage(
+                            context, currentDirectory.value,
+                            currentTheme.value,
+                            isCurrent = backStack.lastOrNull() == SettingsRoute.Main,
+                            activation = currentActivationMonitor.value,
+                            onOpenDiagnostics = { backStack.add(SettingsRoute.Diagnostics) },
+                            onOpenModule = { backStack.add(SettingsRoute.Module(it)) },
+                            onOpenResult = { entry -> entry.openSearchResult()?.let { backStack.add(it) } },
+                        )
+                    }
                 }
                 entry<SettingsRoute.Module> { route ->
-                    SettingsModulePage(route.module, currentDirectory.value.filter { it.module == route.module },
-                        route.focusId, settingsScrollPositions, backStack.lastOrNull() == route,
-                        onGestureCategoryChanged = { gestureCategoryId = it },
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) })
+                    Route(route) {
+                        val rows = remember(currentDirectory.value, route.module) {
+                            currentDirectory.value.filter { it.module == route.module }
+                        }
+                        SettingsModulePage(route.module, rows,
+                            route.focusId, settingsScrollPositions, backStack.lastOrNull() == route,
+                            onGestureCategoryChanged = { gestureCategoryId = it },
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) })
+                    }
                 }
                 entry(SettingsRoute.BottomTargets) {
-                    GestureTargetsContent(context, "bottom", onBack = {
-                        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                    })
+                    Route(SettingsRoute.BottomTargets) {
+                        GestureTargetsContent(context, "bottom", onBack = {
+                            if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        })
+                    }
                 }
                 entry(SettingsRoute.HoneycombTargets) {
-                    GestureTargetsContent(context, "honeycomb", onBack = {
-                        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                    }, onEditHoneycombLayout = { backStack.add(SettingsRoute.HoneycombLayout) })
+                    Route(SettingsRoute.HoneycombTargets) {
+                        GestureTargetsContent(context, "honeycomb", onBack = {
+                            if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        }, onEditHoneycombLayout = { backStack.add(SettingsRoute.HoneycombLayout) })
+                    }
                 }
                 entry(SettingsRoute.HoneycombLayout) {
-                    val store = remember(context) {
-                        com.leaf.hyperdragshare.gestures.config.ConfigStore(context)
+                    Route(SettingsRoute.HoneycombLayout) {
+                        val store = remember(context) {
+                            com.leaf.hyperdragshare.gestures.config.ConfigStore(context)
+                        }
+                        GestureHoneycombLayout(store, onBack = {
+                            if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        })
                     }
-                    GestureHoneycombLayout(store, onBack = {
-                        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                    })
                 }
                 entry(SettingsRoute.Visibility) {
-                    VisibilityPage(
-                        context = context,
-                        settings = currentSettings.value,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        persist = currentPersist.value,
-                    )
+                    Route(SettingsRoute.Visibility) {
+                        VisibilityPage(
+                            context = context,
+                            settings = currentSettings.value,
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            persist = currentPersist.value,
+                        )
+                    }
                 }
                 entry(SettingsRoute.Order) {
-                    OrderPage(
-                        context = context,
-                        settings = currentSettings.value,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        persist = currentPersist.value,
-                    )
+                    Route(SettingsRoute.Order) {
+                        OrderPage(
+                            context = context,
+                            settings = currentSettings.value,
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            persist = currentPersist.value,
+                        )
+                    }
                 }
                 entry(SettingsRoute.Blacklist) {
-                    AccessibilityBlacklistPage(
-                        context = context,
-                        settings = currentSettings.value,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        persist = currentPersist.value,
-                    )
+                    Route(SettingsRoute.Blacklist) {
+                        AccessibilityBlacklistPage(
+                            context = context,
+                            settings = currentSettings.value,
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            persist = currentPersist.value,
+                        )
+                    }
                 }
                 entry(SettingsRoute.Games) {
-                    GameAppsPage(
-                        context = context,
-                        settings = currentSettings.value,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        persist = currentPersist.value,
-                    )
+                    Route(SettingsRoute.Games) {
+                        GameAppsPage(
+                            context = context,
+                            settings = currentSettings.value,
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            persist = currentPersist.value,
+                        )
+                    }
                 }
                 entry(SettingsRoute.About) {
-                    DragShareAboutPage(
-                        context = context,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        onOpenLicenses = { backStack.add(SettingsRoute.Licenses) },
-                        onOpenDiagnostics = { backStack.add(SettingsRoute.Diagnostics) },
-                    )
+                    Route(SettingsRoute.About) {
+                        DragShareAboutPage(
+                            context = context,
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            onOpenLicenses = { backStack.add(SettingsRoute.Licenses) },
+                            onOpenDiagnostics = { backStack.add(SettingsRoute.Diagnostics) },
+                        )
+                    }
                 }
                 entry(SettingsRoute.Licenses) {
-                    DragShareOpenSourceLicensePage(
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                    )
+                    Route(SettingsRoute.Licenses) {
+                        DragShareOpenSourceLicensePage(
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                        )
+                    }
                 }
                 entry(SettingsRoute.Diagnostics) {
-                    ActivationDiagnosticsPage(
-                        context = context,
-                        monitor = currentActivationMonitor.value,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        onOpenProblemDiagnostics = { backStack.add(SettingsRoute.ProblemDiagnostics) },
-                    )
+                    Route(SettingsRoute.Diagnostics) {
+                        ActivationDiagnosticsPage(
+                            context = context,
+                            monitor = currentActivationMonitor.value,
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            onOpenProblemDiagnostics = { backStack.add(SettingsRoute.ProblemDiagnostics) },
+                        )
+                    }
                 }
                 entry(SettingsRoute.ProblemDiagnostics) {
-                    ProblemDiagnosticsPage(
-                        context = context,
-                        monitor = currentActivationMonitor.value,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                    )
+                    Route(SettingsRoute.ProblemDiagnostics) {
+                        ProblemDiagnosticsPage(
+                            context = context,
+                            monitor = currentActivationMonitor.value,
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                        )
+                    }
                 }
             }
         }
@@ -299,6 +351,8 @@ internal fun portalSettingEntries(
     onOpenAbout: () -> Unit,
     onOpenProblemDiagnostics: () -> Unit,
     persist: (DragShareSettingsMutation) -> DragShareSettings,
+    onWelcome: () -> Unit = {},
+    pressListening: androidx.compose.runtime.MutableState<Boolean> = rememberPressListening(context),
 ): List<SettingEntry> {
     val coroutineScope = rememberCoroutineScope()
     var copyDirectEnabled by remember(context) {
@@ -414,17 +468,29 @@ internal fun portalSettingEntries(
             )
         }
     }
-    entries += thumbTriggerEntries(context, settings,
-        onSingleChanged = { checked -> persist { _ -> setSingleFingerDragEnabled(checked) } },
-        onDualChanged = { checked -> persist { _ -> setTwoFingerBigBangEnabled(checked) } },
+    var listening by pressListening
+    val single = listening && settings.singleFingerDragEnabled
+    val dual = listening && settings.twoFingerBigBangEnabled
+    fun changePress(singleEnabled: Boolean, dualEnabled: Boolean) {
+        persist { _ ->
+            setSingleFingerDragEnabled(singleEnabled)
+            setTwoFingerBigBangEnabled(dualEnabled)
+        }
+        listening = ThumbTriggerSettings.updateGestures(context, singleEnabled, dualEnabled)
+    }
+    val pressEntries = thumbTriggerEntries(context, settings,
+        onSingleChanged = { changePress(it, dual) },
+        onDualChanged = { changePress(single, it) },
+        listening = listening,
     ) { timeout ->
         persist { _ ->
             setAccessibilityLongPressTimeoutMillis(timeout)
         }
     }
+    entries += pressEntries.takeWhile { it.id != "press.dual" }
     row("drag.disableSingleFingerInLandscape", "横屏时禁用单指长按", SettingModule.PORTAL, "触发与识别",
-        enabled = settings.singleFingerDragEnabled,
-        prerequisite = if (!settings.singleFingerDragEnabled) "先开启单指长按拖拽" else null,
+        enabled = single,
+        prerequisite = if (!single) "先开启单指长按拖拽" else null,
         keywords = "横屏 单指 长按 拖拽 误触",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -437,11 +503,12 @@ internal fun portalSettingEntries(
             enabled = enabled,
         )
     }
+    entries += pressEntries.single { it.id == "press.dual" }
     row("drag.twoFingerLongPressTimeout", "双指分词确认时间", SettingModule.PORTAL, "触发与识别",
         icon = MiuixIcons.Symbol.Timer.toImageVector(),
         summary = "从第二指按下开始计时",
-        enabled = settings.twoFingerBigBangEnabled,
-        prerequisite = if (!settings.twoFingerBigBangEnabled) "先开启双指长按分词" else null,
+        enabled = dual,
+        prerequisite = if (!dual) "先开启双指长按分词" else null,
         keywords = "双指 长按 时间 毫秒 分词 大爆炸 第二指",
     ) { title, summary, enabled ->
         SliderPreference(
@@ -461,6 +528,7 @@ internal fun portalSettingEntries(
             enabled = enabled,
         )
     }
+    entries += pressEntries.single { it.id == "press.tile" }
     row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站与分词",
         icon = MiuixIcons.Symbol.NotificationsStatusBar.toImageVector(),
         summary = "拖到顶部松手存入。轻点顶部胶囊打开中转站，长按拖出最新一项",
@@ -687,12 +755,12 @@ internal fun portalSettingEntries(
 
     navigationRow("drag.targets", "拖拽分享目标", SettingModule.PORTAL, "拖拽分享",
         keywords = "分享目标 应用 显示 隐藏 菜单可见性",
-        icon = MiuixIcons.Symbol.Show.toImageVector(), onClick = onOpenVisibility,
+        icon = MiuixIcons.Symbol.Show.toImageVector(), enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite, onClick = onOpenVisibility,
     )
 
     navigationRow("drag.order", "拖拽分享目标排序", SettingModule.PORTAL, "拖拽分享",
         keywords = "分享目标 应用 排序 菜单排序",
-        icon = MiuixIcons.Symbol.Sort1.toImageVector(), onClick = onOpenOrder,
+        icon = MiuixIcons.Symbol.Sort1.toImageVector(), enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite, onClick = onOpenOrder,
     )
 
     row("stash.storage", "图片暂存", SettingModule.PORTAL, "中转站与分词",
@@ -864,7 +932,7 @@ internal fun portalSettingEntries(
         summary = if (modernBlurRadius.roundToInt() == 0) "模糊半径为 0，当前使用纯色底板" else "系统支持窗口模糊时生效",
         keywords = "现代 柔光 玻璃 底板 透明 不透明度",
         enabled = modernEnabled && modernBlurRadius.roundToInt() > 0,
-        prerequisite = if (modernEnabled) null else dragSharingPrerequisite ?: "选择现代拖拽样式后可调整",
+        prerequisite = if (modernEnabled) "请先调高模糊半径" else dragSharingPrerequisite ?: "选择现代拖拽样式后可调整",
     ) { title, summary, enabled ->
         SliderPreference(
             title = title,
@@ -1201,6 +1269,9 @@ internal fun portalSettingEntries(
     row("app.update", "检查更新", SettingModule.GENERAL, "关于",
         keywords = "更新 版本 升级 下载 安装 release", icon = MiuixIcons.Symbol.Update.toImageVector(),
     ) { title, _, enabled -> AppUpdatePreference(title = title, enabled = enabled) }
+    navigationRow("welcome.replay", "重播欢迎动画", SettingModule.GENERAL, "关于",
+        keywords = "首次 启动 动画", onClick = onWelcome,
+    )
     navigationRow("about", "关于 MMGG", SettingModule.GENERAL, "关于",
         summary = "版本 ${BuildConfig.VERSION_NAME}",
         keywords = "版本 说明 许可 使用指南",

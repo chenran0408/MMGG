@@ -50,7 +50,8 @@ class ThumbTriggerPreferenceTest {
     }
 
     @Test fun unknownStatusDoesNotClaimRootDenialOrBlockSavingTheSwitch() {
-        val entry = entries.first { it.id == "press.enabled" }
+        assertFalse(entries.any { it.id == "press.enabled" })
+        val entry = entries.first { it.id == "press.single" }
         assertTrue(entry.enabled)
         assertNull(entry.prerequisite)
         assertFalse(entry.summary.contains("授予 Root"))

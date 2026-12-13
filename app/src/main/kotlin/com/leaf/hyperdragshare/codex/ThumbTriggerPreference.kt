@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.ComponentName
 import android.app.StatusBarManager
 import android.graphics.drawable.Icon
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -20,16 +19,25 @@ import top.yukonga.miuix.kmp.preference.SliderPreference
 import kotlin.math.roundToInt
 
 @Composable
+internal fun rememberPressListening(context: Context): androidx.compose.runtime.MutableState<Boolean> {
+    val listening = remember(context) { mutableStateOf(ThumbTriggerSettings.read(context).enabled) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        listening.value = ThumbTriggerSettings.read(context).enabled
+    }
+    return listening
+}
+
+@Composable
 internal fun thumbTriggerEntries(
     context: Context,
     settings: DragShareSettings,
     onSingleChanged: (Boolean) -> Unit,
     onDualChanged: (Boolean) -> Unit,
+    listening: Boolean = ThumbTriggerSettings.read(context).enabled,
     onDurationChanged: (Int) -> Unit,
 ): List<SettingEntry> {
     var addingTile by remember { mutableStateOf(false) }
     var tileMessage by remember { mutableStateOf<String?>(null) }
-    var thumb by remember { mutableStateOf(ThumbTriggerSettings.read(context)) }
     var duration by remember(settings.accessibilityLongPressTimeoutMillis) {
         mutableFloatStateOf(settings.resolvePressConfirmationTimeoutMillis().toFloat())
     }
@@ -46,11 +54,9 @@ internal fun thumbTriggerEntries(
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        thumb = ThumbTriggerSettings.read(context)
         portalInjection = ModuleActivation.injectionStatus(context)
         portalRoot = ModuleActivation.portalRootStatus(context)
     }
-    val triggerTitle = "启用按压触发"
     val durationTitle = "单指拖拽确认时间"
     val tileTitle = "添加“点取内容”磁贴"
     val keywords = "按压 长按 evdev 点取 识字 分词 双指 单指 拖拽"
@@ -61,69 +67,27 @@ internal fun thumbTriggerEntries(
         portalRoot == ModuleActivation.ReportedStatus.UNKNOWN -> "传送门 Root 暂时无法确认；可先保存开关，再查看运行诊断"
         else -> ""
     }
-    val switchSummary = if (thumb.enabled) null else "开启按压触发后生效"
     val tileSummary = tileMessage ?: "从控制中心点取文字或图片"
 
     return listOf(
-        SettingEntry(
-            id = "press.enabled",
-            title = triggerTitle,
-            module = SettingModule.PORTAL,
-            group = "触发与识别",
-            summary = triggerSummary,
-            keywords = keywords,
-            content = { enabled ->
-                SwitchPreference(
-                    title = triggerTitle,
-                    summary = triggerSummary.ifBlank { null },
-                    enabled = enabled,
-                    checked = thumb.enabled,
-                    onCheckedChange = { checked ->
-                        // Saving a preference is not a Root grant. The actual Portal
-                        // worker still has to obtain su; a diagnostic must not lock this switch.
-                        ThumbTriggerSettings.setEnabled(context, checked)
-                        thumb = ThumbTriggerSettings.read(context)
-                        Toast.makeText(
-                            context,
-                            if (checked && (portalInjection != ModuleActivation.ReportedStatus.READY
-                                    || portalRoot != ModuleActivation.ReportedStatus.READY)) {
-                                "已保存，运行状态待确认。请查看运行诊断"
-                            } else {
-                                "下次长按时生效"
-                            },
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    },
-                )
-            },
-        ),
         SettingEntry(
             id = "press.single",
             title = "单指长按拖拽",
             module = SettingModule.PORTAL,
             group = "触发与识别",
-            keywords = "单指 拖动 预览",
+            summary = triggerSummary,
+            keywords = "单指 拖动 预览 按压触发 evdev",
         ) { enabled ->
-            SwitchPreference(title = "单指长按拖拽", summary = switchSummary, enabled = enabled,
-                checked = settings.singleFingerDragEnabled, onCheckedChange = onSingleChanged)
-        },
-        SettingEntry(
-            id = "press.dual",
-            title = "双指长按分词",
-            module = SettingModule.PORTAL,
-            group = "触发与识别",
-            keywords = "双指 大爆炸 图片识字 OCR",
-        ) { enabled ->
-            SwitchPreference(title = "双指长按分词", summary = switchSummary, enabled = enabled,
-                checked = settings.twoFingerBigBangEnabled, onCheckedChange = onDualChanged)
+            SwitchPreference(title = "单指长按拖拽", summary = triggerSummary.ifBlank { null }, enabled = enabled,
+                checked = listening && settings.singleFingerDragEnabled, onCheckedChange = onSingleChanged)
         },
         SettingEntry(
             id = "press.duration",
             title = durationTitle,
             module = SettingModule.PORTAL,
             group = "触发与识别",
-            enabled = settings.singleFingerDragEnabled,
-            prerequisite = if (!settings.singleFingerDragEnabled) "先开启单指长按拖拽" else null,
+            enabled = listening && settings.singleFingerDragEnabled,
+            prerequisite = if (!listening || !settings.singleFingerDragEnabled) "先开启单指长按拖拽" else null,
             keywords = "单指 长按 时间 毫秒 拖拽",
             content = { enabled ->
                 SliderPreference(
@@ -144,6 +108,16 @@ internal fun thumbTriggerEntries(
                 )
             },
         ),
+        SettingEntry(
+            id = "press.dual",
+            title = "双指长按分词",
+            module = SettingModule.PORTAL,
+            group = "触发与识别",
+            keywords = "双指 大爆炸 图片识字 OCR",
+        ) { enabled ->
+            SwitchPreference(title = "双指长按分词", summary = null, enabled = enabled,
+                checked = listening && settings.twoFingerBigBangEnabled, onCheckedChange = onDualChanged)
+        },
         SettingEntry(
             id = "press.tile",
             title = tileTitle,

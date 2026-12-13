@@ -2,10 +2,8 @@ package com.hyperglass.ui.theme
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.ColorDrawable
+import com.hyperglass.ui.welcome.HyperSplashController
 import android.os.Bundle
-import android.view.View
-import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -15,28 +13,25 @@ import androidx.lifecycle.LifecycleOwner
 
 /** Sets up the launch surface and observes persisted appearance for the life of the composition. */
 fun ComponentActivity.setHyperContent(content: @Composable (HyperThemeState) -> Unit) {
+    setHyperContent(fromSplash = false) { theme, _ -> content(theme) }
+}
+
+fun ComponentActivity.setHyperContent(
+    fromSplash: Boolean,
+    content: @Composable (HyperThemeState, HyperSplashController) -> Unit,
+) {
     val store = HyperThemeStore(this)
     val mode = store.load().mode.name
-    LaunchBackground.peek(this, mode)?.let { window.setBackgroundDrawable(ColorDrawable(it)) }
+    val splash = HyperSplashController(this, mode, fromSplash)
     AppNightMode.apply(this, mode)
     lifecycle.addObserver(object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
             AppNightMode.apply(this@setHyperContent, store.load().mode.name)
         }
     })
-    val view = findViewById<View>(android.R.id.content)
-    var ready = false
-    view.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
-        override fun onPreDraw(): Boolean {
-            if (!ready) return false
-            view.viewTreeObserver.removeOnPreDrawListener(this)
-            return true
-        }
-    })
-    view.postDelayed({ ready = true }, 1500L)
     setContent {
-        content(store.rememberState().value)
-        SideEffect { ready = true }
+        content(store.rememberState().value, splash)
+        SideEffect { splash.contentReady() }
     }
 }
 

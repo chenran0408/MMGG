@@ -67,11 +67,7 @@ class SettingsCatalogNavigationTest {
         assertEquals("honeycomb_targets", entriesForGestureCategory(entries, honeycomb).first().id)
         val bottomIndex = settingEntryListIndex(visibleCategoryRows, bottomEntry.id)
         assertNotNull(bottomIndex)
-        assertEquals(bottomIndex, settingEntryListKeys(visibleCategoryRows).indexOf(bottomEntry.id))
-        assertEquals(
-            SettingsFocusTarget(bottomEntry.id, bottomIndex),
-            settingsFocusTarget(settingEntryListKeys(visibleCategoryRows), bottomEntry.id),
-        )
+        assertEquals(0, bottomIndex)
         assertEquals("bottom", gestureFocusCategoryId(entries, bottomEntry.id))
         assertEquals("module:GESTURES", settingsModuleListKey(SettingModule.GESTURES))
         assertEquals("module:GESTURES:category:bottom", gestureCategoryListKey("bottom"))
@@ -103,32 +99,24 @@ class SettingsCatalogNavigationTest {
     }
 
     @Test
-    fun lowFrequencyGroupsStartCollapsedWithoutRemovingSettings() {
-        assertEquals(
-            setOf("菜单外观"),
-            defaultCollapsedSettingGroups(SettingModule.PORTAL),
-        )
-        assertEquals(
-            setOf("窗体布局", "窗外操作"),
-            defaultCollapsedSettingGroups(SettingModule.FREEFORM),
-        )
-        assertTrue(defaultCollapsedSettingGroups(SettingModule.GESTURES).isEmpty())
-        assertTrue(defaultCollapsedSettingGroups(SettingModule.PORTAL).all {
-            it in SettingModule.PORTAL.groups
-        })
+    fun searchTargetsTheContainingCardAndCanRevealDisabledChildren() {
+        val child = testEntry("duration", "常用").copy(enabled = false, prerequisite = "先开启")
+        val entries = listOf(testEntry("main", "常用"), child, testEntry("tuning", "高级"))
+        assertEquals(0, settingEntryListIndex(entries, child.id))
+        assertEquals(1, settingEntryListIndex(entries, "tuning"))
+        assertTrue(!child.visibleFor(null))
+        assertTrue(child.visibleFor(child.id))
     }
 
-    @Test
-    fun collapsedRowsStayInCatalogAndFocusedRowsCanBeIndexedAfterExpansion() {
-        val entries = listOf(
-            testEntry("main", "常用"),
-            testEntry("tuning", "高级"),
-        )
-        val collapsed = setOf("高级")
-        assertEquals(listOf("group:常用", "main", "group:高级"), settingEntryListKeys(entries, collapsed))
-        assertEquals(1, settingEntryListIndex(entries, "main", collapsed))
-        assertEquals(3, settingEntryListIndex(entries, "tuning", emptySet()))
-        assertEquals(null, settingEntryListIndex(entries, "tuning", collapsed))
+    @Test fun portalOffKeepsTheSwitchRestartAndIndependentStashAvailable() {
+        val entries = productionEntries(SettingModule.PORTAL)
+        val controls = listOf("feature.portal", "runtime.apply.PORTAL").map {
+            testEntry(it, "触发与识别").copy(module = SettingModule.PORTAL)
+        }
+        val directory = settingsDirectory(controls, entries, emptyList(), HookFeatureFlags(false, true, null, false))
+        assertEquals(listOf("feature.portal", "runtime.apply.PORTAL", "stash.open"),
+            directory.filter { it.visibleFor(null) }.map { it.id })
+        assertTrue(directory.single { it.id == "press.single" }.visibleFor("press.single"))
     }
 
     private fun testEntry(id: String, group: String) = SettingEntry(
@@ -145,7 +133,7 @@ class SettingsCatalogNavigationTest {
         assertEquals("中转站与分词", island.group)
         for (query in listOf("超级岛", "岛")) {
             assertTrue(island.matches(query))
-            assertNotNull(settingsFocusTarget(settingEntryListKeys(entries), island.id))
+            assertNotNull(settingEntryListIndex(entries, island.id))
         }
     }
 

@@ -25,7 +25,7 @@ import androidx.compose.runtime.remember
  * change of [visible] moves them.
  */
 @Composable
-internal fun FoldUnder(
+public fun FoldUnder(
     visible: Boolean,
     settled: Boolean = true,
     content: @Composable () -> Unit,

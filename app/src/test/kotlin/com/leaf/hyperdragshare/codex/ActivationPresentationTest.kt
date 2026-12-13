@@ -31,12 +31,24 @@ class ActivationPresentationTest {
         }
     }
 
+    @Test fun homeUsesConfirmedBlockersWhileDiagnosticsKeepUnknownEvidence() {
+        val uncertain = snapshot(ActivationEvidence.UNKNOWN)
+        val active = activationPresentation(uncertain, false, true, true)
+        assertEquals(ActivationState.NORMAL, active.homeState)
+        assertTrue(active.hasUnknown)
+        val disconnected = activationPresentation(uncertain, false, true, true, serviceConnected = false)
+        assertEquals(ActivationState.NEEDS_ACTION, disconnected.homeState)
+        assertTrue(disconnected.homeSummary.orEmpty().contains("LSPosed"))
+        val pending = activationPresentation(uncertain, false, true, true, restartPending = true)
+        assertTrue(pending.homeSummary.orEmpty().contains("软重启"))
+    }
+
     @Test
     fun aNewCheckDisplaysCheckingEvenWithAnOlderResult() {
         val presentation = activationPresentation(snapshot(), true, true, true)
 
         assertEquals(ActivationState.CHECKING, presentation.overallState)
-        assertEquals("正在检查运行状态", presentation.homeTitle)
+        assertEquals("检查中", presentation.homeTitle)
         assertNull(presentation.homeSummary)
         assertEquals("正在检查", presentation.diagnosticsTitle)
     }
@@ -83,7 +95,7 @@ class ActivationPresentationTest {
         )
 
         assertEquals(ActivationState.UNKNOWN, presentation.overallState)
-        assertEquals("部分状态待确认", presentation.homeTitle)
+        assertEquals("正常运行", presentation.homeTitle)
         assertNull(presentation.homeSummary)
         assertTrue(presentation.hasUnknown)
         assertFalse(presentation.portalNeedsReload)
@@ -98,9 +110,9 @@ class ActivationPresentationTest {
         val ready = snapshot()
         val portal = activationPresentation(ready.copy(portalRoot = ActivationEvidence.UNKNOWN,
             overlayPermission = ActivationEvidence.UNAVAILABLE), false, true, true)
-        assertTrue(portal.homeTitle.contains("Root"))
-        assertTrue(portal.homeSummary.orEmpty().contains("小米传送门"))
-        assertFalse(portal.homeSummary.orEmpty().contains("MMGG"))
+        assertEquals("需要处理", portal.homeTitle)
+        assertTrue(portal.homeSummary.orEmpty().contains("悬浮窗"))
+        assertFalse(portal.homeSummary.orEmpty().contains("Root"))
         assertEquals("已授权", portal.rootRows.toMap()["MMGG"])
         assertTrue(portal.rootRows.toMap().getValue("小米传送门").contains("未确认"))
         assertEquals(listOf("悬浮窗"), portal.missingPermissions)
@@ -123,7 +135,7 @@ class ActivationPresentationTest {
             )
             val presentation = activationPresentation(failed, false, true, true)
             assertEquals("已授权", presentation.rootRows.toMap()["MMGG"])
-            assertEquals("小米传送门连不上 Root 守护进程", presentation.homeTitle)
+            assertEquals("小米传送门连不上 Root 守护进程", presentation.homeSummary)
             assertEquals("连不上 Root 守护进程", presentation.rootRows.toMap()["小米传送门"])
             assertFalse(presentation.portalNeedsReload)
 
@@ -144,7 +156,7 @@ class ActivationPresentationTest {
             rootInput = ActivationEvidence.UNAVAILABLE,
             rootInputError = "getevent 退出码=13：could not open /dev/input/event4: Permission denied",
         ), false, true, true)
-        assertEquals("检查 Root 授权", presentation.homeTitle)
+        assertEquals("需要处理", presentation.homeTitle)
         assertTrue(presentation.portalNeedsReload)
     }
 
@@ -152,9 +164,8 @@ class ActivationPresentationTest {
     fun twoUnconfirmedRootsExplainSeparateGrantsAndCheckingClearsOldWarnings() {
         val both = snapshot().copy(root = ActivationEvidence.UNKNOWN, portalRoot = ActivationEvidence.UNKNOWN)
         val result = activationPresentation(both, false, true, true)
-        assertTrue(result.homeSummary.orEmpty().contains("分别"))
-        assertTrue(result.homeSummary.orEmpty().contains("MMGG"))
-        assertTrue(result.homeSummary.orEmpty().contains("小米传送门"))
+        assertEquals("正常运行", result.homeTitle)
+        assertNull(result.homeSummary)
         assertTrue(result.rootRows.all { (_, value) -> value.contains("未确认") })
         val checking = activationPresentation(both, true, true, true)
         assertNull(checking.homeSummary)
@@ -179,7 +190,7 @@ class ActivationPresentationTest {
         val pendingEnable = activationPresentation(snapshot().copy(portalEnabled = false,
             pendingPortalEnabled = true, injection = ActivationEvidence.NOT_APPLICABLE,
             portalRoot = ActivationEvidence.NOT_APPLICABLE), false, true, true)
-        assertEquals("传送门更改待生效", pendingEnable.homeTitle)
+        assertEquals("需要处理", pendingEnable.homeTitle)
         assertTrue(pendingEnable.homeSummary.orEmpty().contains("软重启 Android 后启用"))
         assertEquals(listOf("MMGG" to "已授权"), pendingEnable.rootRows)
         assertFalse(pendingEnable.portalNeedsReload)
@@ -200,8 +211,7 @@ class ActivationPresentationTest {
         assertFalse(waiting.rootRows.toMap().getValue("小米传送门").contains("拒绝"))
         val firstRun = activationPresentation(disconnected.copy(root = ActivationEvidence.UNKNOWN),
             false, null, null)
-        assertTrue(firstRun.homeSummary.orEmpty().contains("MMGG"))
-        assertTrue(firstRun.homeSummary.orEmpty().contains("小米传送门连接后"))
+        assertNull(firstRun.homeSummary)
         val absent = activationPresentation(disconnected, false, false, true)
         assertTrue(absent.rootRows.toMap().getValue("小米传送门").contains("未安装"))
         assertTrue(absent.missingSoftware.any { it.first == "小米传送门" })

@@ -131,6 +131,7 @@ private fun activationSnapshot(
     portalChecking: Boolean,
     rootRevision: Int,
     expiredAtRevision: Int?,
+    thumbEnabled: Boolean,
 ): ActivationSnapshot {
     val injection = if (desiredPortalEnabled == true || portalRestartPending) {
         ModuleActivation.injectionStatus(context).evidence()
@@ -150,7 +151,7 @@ private fun activationSnapshot(
             else -> hostRoot
         },
         rootInput = if (portalEnabled == true) ModuleActivation.rootInputStatus(context).evidence() else ActivationEvidence.NOT_APPLICABLE,
-        pressReader = if (portalEnabled == true && ThumbTriggerSettings.read(context).enabled) {
+        pressReader = if (portalEnabled == true && thumbEnabled) {
             ModuleActivation.pressReaderStatus(context).evidence()
         } else {
             ActivationEvidence.NOT_APPLICABLE
@@ -160,7 +161,7 @@ private fun activationSnapshot(
         } else {
             ActivationEvidence.UNAVAILABLE
         },
-        thumbTriggerEnabled = ThumbTriggerSettings.read(context).enabled,
+        thumbTriggerEnabled = thumbEnabled,
         copyDirectEnabled = IntegrationSettings.isCopyDirectEnabled(context),
         rootInputError = ModuleActivation.rootInputError(context),
         pressReaderError = ModuleActivation.pressReaderError(context),
@@ -171,7 +172,9 @@ private fun activationSnapshot(
 
 @Composable
 internal fun rememberActivationMonitor(context: Context, portalEnabled: Boolean? = true,
-    portalRestartPending: Boolean = false): ActivationMonitorState {
+    portalRestartPending: Boolean = false,
+    thumbEnabled: Boolean = ThumbTriggerSettings.read(context).enabled,
+): ActivationMonitorState {
     var moduleCheck by remember(context) { mutableStateOf<ModuleCheck?>(null) }
     var reportRevision by remember(context) { mutableIntStateOf(0) }
     var hostRootRevision by remember(context) { mutableIntStateOf(0) }
@@ -275,9 +278,9 @@ internal fun rememberActivationMonitor(context: Context, portalEnabled: Boolean?
     }
 
     val snapshot = remember(context, moduleCheck, portalEnabled, portalRestartPending, reportRevision,
-        overlayGranted, checkedGeneration, portalChecking, expiredAtRevision) {
+        overlayGranted, checkedGeneration, portalChecking, expiredAtRevision, thumbEnabled) {
         moduleCheck?.let { activationSnapshot(context, it.root, portalEnabled, portalRestartPending,
-            portalChecking, hostRootRevision, expiredAtRevision) }
+            portalChecking, hostRootRevision, expiredAtRevision, thumbEnabled) }
     }
     return ActivationMonitorState(snapshot, checkedGeneration != requestGeneration, recheck, overlayGranted,
         moduleCheck?.portalInstalled, moduleCheck?.aicrInstalled, portalChecking)

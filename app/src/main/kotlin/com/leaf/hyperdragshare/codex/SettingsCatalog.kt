@@ -67,12 +67,10 @@ internal fun entriesForGestureCategory(
     .sortedBy { it.id !in category.entryIds }
 
 internal fun visibleGestureEntries(entries: List<SettingEntry>, focusId: String?): List<SettingEntry> {
-    val hasEnabled = entries.any { it.enabled }
-    return entries.filter {
-        it.enabled || it.prerequisite == null || it.id == focusId ||
-            (hasEnabled && secondStageRequirements(it.id).isNotEmpty())
-    }
+    return entries.filter { it.visibleFor(focusId) }
 }
+
+internal fun SettingEntry.visibleFor(focusId: String?) = enabled || prerequisite == null || id == focusId
 
 internal fun gestureFocusCategoryId(
     entries: List<SettingEntry>,
@@ -81,32 +79,31 @@ internal fun gestureFocusCategoryId(
     entries.firstOrNull { it.id == id }?.let(::gestureCategoryFor)?.id
 }
 
-/** Keys in the order emitted by a grouped settings LazyColumn. */
-internal fun settingEntryListKeys(entries: List<SettingEntry>): List<String> =
-    entries.groupBy { it.group }.flatMap { (group, rows) ->
-        listOf("group:$group") + rows.map { it.id }
-    }
+private val groupOrder = SettingModule.entries.flatMap { module ->
+    module.groups.map { module to it }
+}.withIndex().associate { it.value to it.index }
 
-internal fun settingEntryListKeys(entries: List<SettingEntry>, collapsedGroups: Set<String>): List<String> =
-    entries.groupBy { it.group }.flatMap { (group, rows) ->
-        listOf("group:$group") + if (group in collapsedGroups) emptyList() else rows.map { it.id }
+internal fun settingsDirectory(
+    features: List<SettingEntry>,
+    portal: List<SettingEntry>,
+    gestures: List<SettingEntry>,
+    flags: HookFeatureFlags?,
+): List<SettingEntry> = (features + portal + gestures).map { row ->
+    val reason = when {
+        row.id.startsWith("runtime.apply.") -> null
+        row.module == SettingModule.PORTAL && flags?.portal == false &&
+            row.id != "feature.${HookFeatureFlags.PORTAL}" && row.id != "stash.open" -> "先启用传送门与大爆炸"
+        row.module == SettingModule.FREEFORM && flags?.freeform == false &&
+            row.id != "feature.${HookFeatureFlags.FREEFORM}" -> "先启用小窗增强"
+        else -> null
     }
+    if (reason == null) row else row.copy(enabled = false, prerequisite = reason)
+}.sortedBy { groupOrder.getValue(it.module to it.group) }
 
-/** LazyColumn index including one group header before each contiguous group. */
 internal fun settingEntryListIndex(entries: List<SettingEntry>, entryId: String): Int? {
-    return settingEntryListKeys(entries).indexOf(entryId).takeIf { it >= 0 }
+    val group = entries.firstOrNull { it.id == entryId }?.group ?: return null
+    return entries.map { it.group }.distinct().indexOf(group)
 }
-
-internal fun settingEntryListIndex(
-    entries: List<SettingEntry>,
-    entryId: String,
-    collapsedGroups: Set<String>,
-): Int? = settingEntryListKeys(entries, collapsedGroups).indexOf(entryId).takeIf { it >= 0 }
-
-internal data class SettingsFocusTarget(val id: String?, val index: Int?)
-
-internal fun settingsFocusTarget(rowKeys: List<String>, focusId: String?): SettingsFocusTarget =
-    SettingsFocusTarget(focusId, focusId?.let(rowKeys::indexOf)?.takeIf { it >= 0 })
 
 internal fun settingsModuleListKey(module: SettingModule): String = "module:${module.name}"
 
@@ -167,14 +164,6 @@ internal fun settingGroupIcon(module: SettingModule, group: String): ImageVector
     group.contains("关于") -> MiuixIcons.Symbol.Info.toImageVector()
     group.contains("底角") -> MiuixIcons.Symbol.GesturePassword.toImageVector()
     else -> module.icon
-}
-
-/** Low-frequency tuning groups start closed on the long settings pages. */
-internal fun defaultCollapsedSettingGroups(module: SettingModule): Set<String> = when (module) {
-    SettingModule.PORTAL -> setOf("菜单外观")
-    SettingModule.FREEFORM -> setOf("窗体布局", "窗外操作")
-    SettingModule.GENERAL -> setOf("工具与诊断", "关于")
-    else -> emptySet()
 }
 
 /** A row is declared once: its metadata drives navigation/search and its body renders the control. */

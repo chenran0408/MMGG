@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hyperglass.ui.component.PagerNavigationSpringSpec
 import com.hyperglass.ui.component.effect.BgEffectBackground
+import com.hyperglass.ui.util.LocalAnimateBackground
 import com.hyperglass.ui.theme.HyperAppTheme
 import com.hyperglass.ui.theme.HyperThemeState
 import com.hyperglass.ui.component.liquid.LiquidGlassNavigationBar
@@ -218,12 +219,15 @@ private fun HyperPager(
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
                     val tab = tabs[page]
+                    val active = tabBackgroundActive(LocalAnimateBackground.current, page, pagerState.currentPage)
                     Box(Modifier.fillMaxSize()) {
-                        if (tab.drawBackground && settings.dynamicBackground) {
+                        if (active && tab.drawBackground && settings.dynamicBackground) {
                             BgEffectBackground(true, Modifier.fillMaxSize(), alpha = { 0.52f }) { }
                         }
                         val tabScope = HyperTabScope(navBarHeight, isBlurEnabled, settledPage == page, ::goToPage)
-                        tab.content(tabScope)
+                        CompositionLocalProvider(LocalAnimateBackground provides (active && !tab.drawBackground)) {
+                            tab.content(tabScope)
+                        }
                     }
                 }
             }
@@ -402,3 +406,6 @@ private fun BottomNavigationBarOs4(
         )
     }
 }
+
+internal fun tabBackgroundActive(visible: Boolean, page: Int, currentPage: Int) =
+    visible && page == currentPage
