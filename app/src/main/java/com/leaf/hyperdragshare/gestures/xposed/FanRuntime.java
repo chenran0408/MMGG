@@ -241,7 +241,6 @@ final class FanRuntime {
 
     FanRuntime(Context context, ClassLoader classLoader) {
         this.context = context;
-        Log.attachReporter(context);
         HandlerThread configThread = new HandlerThread("FanFreeformConfig");
         configThread.start();
         configHandler = new Handler(configThread.getLooper());

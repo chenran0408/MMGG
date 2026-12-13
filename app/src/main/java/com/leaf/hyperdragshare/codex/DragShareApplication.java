@@ -10,7 +10,7 @@ public final class DragShareApplication extends Application {
         DragShareLog.configure(DragShareSettings.readLocal(this));
         DragShareDiagnostics.captureRuntimeOnce(this, "module application created", null);
         ForegroundActivity.install(this);
-        StashIslandDockController.install(this);
+        StashFocusIslandNotifier.install(this);
         SharedImageCleanupJob.schedule(this);
     }
 }

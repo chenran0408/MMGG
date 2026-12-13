@@ -7,7 +7,7 @@ import androidx.activity.ComponentActivity
 class StashWindowActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        StashOverlayPanel.show(applicationContext)
+        StashOverlayPanel.show(applicationContext, intent.getBooleanExtra("confirm_clear", false))
         finish()
     }
 }

@@ -108,23 +108,19 @@ internal fun stashShelfSize(width: Int, height: Int, density: Float, fontScale: 
 object StashOverlayPanel {
     private val main = Handler(Looper.getMainLooper())
     private var active: Shelf? = null
-        set(value) {
-            field = value
-            StashIslandDockController.panelChanged(value != null)
-        }
 
-    @JvmStatic fun show(context: Context) {
+    @JvmStatic @JvmOverloads fun show(context: Context, confirmClear: Boolean = false) {
         val app = context.applicationContext
         main.post {
             if (app.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@post
             StashSavedNotice.dismiss()
-            active?.takeIf { it.embedded != null }?.let { it.expand(); return@post }
+            active?.takeIf { it.embedded != null }?.let { it.expand(confirmClear); return@post }
             if (!Settings.canDrawOverlays(app)) {
                 Toast.makeText(app, "请先在“模块设置→悬浮窗权限”中授权，再打开侧边中转站", Toast.LENGTH_LONG).show()
                 return@post
             }
             val shelf = active ?: Shelf(app).also { active = it }
-            shelf.expand()
+            shelf.expand(confirmClear)
         }
     }
 
@@ -132,11 +128,12 @@ object StashOverlayPanel {
     @JvmStatic @JvmOverloads fun contentAdded(context: Context, count: Int = 1) {
         val app = context.applicationContext
         main.post {
+            val island = StashFocusIslandNotifier.contentAdded()
             if (app.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@post
             val shelf = active
             when {
                 shelf != null -> shelf.refresh()
-                StashIslandDockController.contentAdded() -> StashSavedNotice.dismiss()
+                island -> StashSavedNotice.dismiss()
                 Settings.canDrawOverlays(app) -> StashSavedNotice.show(app, count)
                 else -> Toast.makeText(app, "已存入中转站", Toast.LENGTH_SHORT).show()
             }
@@ -268,10 +265,16 @@ object StashOverlayPanel {
             if (overlay.show()) reload()
         }
 
-        fun expand() {
+        private var clearRequested = false
+
+        fun expand(confirmClear: Boolean = false) {
             if (overlay.isDragHandoffActive) return
             resize()
-            if (overlay.show()) reload()
+            if (overlay.show()) {
+                StashFocusIslandNotifier.refresh(opened = true)
+                clearRequested = confirmClear
+                reload()
+            }
         }
 
         fun collapse() {
@@ -488,12 +491,22 @@ object StashOverlayPanel {
                     entries = updated
                     if (openedBatchId != null && entries.none { it.batchId == openedBatchId }) openedBatchId = null
                     preview = preview?.let { image -> entries.firstOrNull { it.id == image.id } }
-                    selectedIds = selectedIds.intersect(entries.map { it.id }.toSet())
+                    val ids = entries.map { it.id }.toSet()
+                    selectedIds = selectedIds.intersect(ids)
+                    if (clearRequested && ids.isNotEmpty()) {
+                        preview = null
+                        openedBatchId = null
+                        groupingMenu = false
+                        selectionMode = true
+                        selectedIds = ids
+                        confirmDelete = true
+                    }
                 } catch (error: IOException) {
                     report("读取中转站失败", error)
                 } catch (error: SecurityException) {
                     report("系统拒绝读取中转站", error)
                 } finally {
+                    clearRequested = false
                     loading = false
                     if (reloadRequested) {
                         reloadRequested = false
@@ -522,6 +535,7 @@ object StashOverlayPanel {
                     report("系统拒绝删除，剩余内容已保留", error)
                 } finally {
                     updating = false
+                    StashFocusIslandNotifier.refresh()
                 }
             }
         }

@@ -118,23 +118,9 @@ public final class FanFreeformHook implements IXposedHookLoadPackage {
                             ? (Application) param.thisObject : baseContext;
                     systemUiContext = context.getApplicationContext() == null
                             ? context : context.getApplicationContext();
-                    Log.attachReporter(systemUiContext);
-                    Log.i("SystemUI application attached package="
-                            + systemUiContext.getPackageName());
-                    ensureRuntime(systemUiContext, classLoader);
-                    // Only rewrites Xiaomi's existing notification "小窗" action;
-                    // ordinary notifications and missing ROM contracts are unchanged.
-                    if (HookFeatureFlags.startup().freeform()) NotificationFreeformHook.install(classLoader, () -> {
-                        FanRuntime active = runtime;
-                        return active != null && active.notificationFreeformEnabled();
-                    });
-                    FreeformHookProbe.probeSystemUiInterfaces(classLoader,
-                            INPUT_CONTROLLER_CANDIDATES, EVENT_HANDLER, FREEFORM_CONTROLLER,
-                            FREEFORM_PIN_HANDLER, FREEFORM_ANIMATION);
-                    // The first class lookup can happen before Application.attach(). Retry
-                    // here, and then scan the ROM dex for renamed HyperOS 2 classes below.
-                    hookFreeformController(classLoader);
-                    hookInputController(classLoader);
+                    // UI-bound runtime construction stays on the main looper, outside attach.
+                    new android.os.Handler(context.getMainLooper()).post(
+                            () -> ensureRuntime(systemUiContext, classLoader));
                     scanRomClassesAsync(classLoader);
                 }
             });
@@ -147,13 +133,27 @@ public final class FanFreeformHook implements IXposedHookLoadPackage {
 
     private static void scanRomClassesAsync(ClassLoader classLoader) {
         Context context = systemUiContext;
-        boolean needInput = !inputControllerHookInstalled;
-        boolean needFreeform = !freeformControllerHookInstalled;
-        if (context == null || (!needInput && !needFreeform)) return;
         Thread probe = new Thread(() -> {
-            try {
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-            } catch (Throwable ignored) { }
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            Log.attachReporter(systemUiContext);
+            Log.i("SystemUI application attached package="
+                    + systemUiContext.getPackageName());
+            // Only rewrites Xiaomi's existing notification "小窗" action;
+            // ordinary notifications and missing ROM contracts are unchanged.
+            if (HookFeatureFlags.startup().freeform()) NotificationFreeformHook.install(classLoader, () -> {
+                FanRuntime active = runtime;
+                return active != null && active.notificationFreeformEnabled();
+            });
+            FreeformHookProbe.probeSystemUiInterfaces(classLoader,
+                    INPUT_CONTROLLER_CANDIDATES, EVENT_HANDLER, FREEFORM_CONTROLLER,
+                    FREEFORM_PIN_HANDLER, FREEFORM_ANIMATION);
+            // The first class lookup can happen before Application.attach(). Retry
+            // here, and then scan the ROM dex for renamed HyperOS 2 classes below.
+            hookFreeformController(classLoader);
+            hookInputController(classLoader);
+            boolean needInput = !inputControllerHookInstalled;
+            boolean needFreeform = !freeformControllerHookInstalled;
+            if (!needInput && !needFreeform) return;
             RomClassCandidates candidates = findRelevantRomClasses(
                     context, needInput, needFreeform);
             if (needInput) Log.i("SystemUI ROM input candidates=" + candidates.input);

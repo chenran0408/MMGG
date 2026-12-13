@@ -27,7 +27,6 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
     private final int displayId;
     private boolean mounted;
     private boolean ready;
-    private final android.os.Binder owner = new android.os.Binder();
     private int zone = -1;
 
     static StashIslandOverlay show(Context context, WindowManager windows, WindowManager.LayoutParams params,
@@ -52,13 +51,6 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
             return null;
         }
         island.mounted = true;
-        StashClient.islandChanged(context, island.owner, new android.os.ResultReceiver(island.getHandler()) {
-            @Override protected void onReceiveResult(int code, android.os.Bundle data) {
-                if (!island.mounted) return;
-                island.ready = true;
-                island.setAlpha(island.opacity());
-            }
-        });
         island.displays.registerDisplayListener(island, null);
         return island;
     }
@@ -84,6 +76,14 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
         label.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         addView(label, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         render(0);
+    }
+
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (!ready) {
+            ready = true;
+            setAlpha(opacity());
+        }
     }
 
     private static boolean unlocked(Context context) {
@@ -162,6 +162,5 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
         label.animate().cancel();
         animate().cancel();
         windows.removeViewImmediate(this);
-        StashClient.islandChanged(getContext(), owner, null);
     }
 }

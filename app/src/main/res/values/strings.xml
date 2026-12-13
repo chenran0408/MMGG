@@ -89,4 +89,6 @@
     <string name="screen_ocr_region_recognizing">正在识别所选区域…</string>
     <string name="screen_ocr_region_invalid">先拖动框选一块区域</string>
     <string name="screen_ocr_region_unavailable">当前截图不可用，请重新截取屏幕</string>
+    <string name="stash_focus_open">打开拖出</string>
+    <string name="stash_focus_clear">清空</string>
 </resources>

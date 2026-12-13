@@ -5,8 +5,6 @@ import com.leaf.hyperdragshare.compat.xposed.XC_MethodHook.MethodHookParam;
 import org.robolectric.util.ReflectionHelpers;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
-import android.os.IBinder;
-import android.os.ResultReceiver;
 import org.robolectric.shadows.ShadowLooper;
 import android.view.MotionEvent;
 import android.view.WindowManager;
@@ -19,8 +17,6 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
-import org.robolectric.annotation.Implementation;
-import org.robolectric.annotation.Implements;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import static org.junit.Assert.*;
@@ -90,18 +86,12 @@ public class StashIslandDropTest {
         send(MotionEvent.ACTION_MOVE, 210, y);
     }
 
-    @Implements(value = StashClient.class, isInAndroidSdk = false)
-    public static class DelayedHandoff {
-        static ResultReceiver pending;
-
-        @Implementation protected static void islandChanged(Context context, IBinder owner, ResultReceiver ready) {
-            pending = ready;
+    @Test public void transparentIslandIgnoresCenterAndWarmZoneUntilReady() {
+        controller.acceptPointerEvent(MotionEvent.ACTION_MOVE, 210, 350, time++, "root");
+        while (island == null && !ShadowLooper.shadowMainLooper().isIdle()) {
+            ShadowLooper.shadowMainLooper().runOneTask();
         }
-    }
-
-    @Test @Config(shadows = DelayedHandoff.class)
-    public void transparentIslandIgnoresCenterAndWarmZoneUntilReady() {
-        move(350);
+        assertNotNull(island);
         StashIslandGeometry geometry = ReflectionHelpers.getField(island, "geometry");
         int x = geometry.target.centerX();
         int center = geometry.target.centerY();
@@ -112,8 +102,7 @@ public class StashIslandDropTest {
         assertFalse(island.update(x, warm));
         assertFalse(island.accepts(x, warm));
 
-        DelayedHandoff.pending.send(1, null);
-        ShadowLooper.shadowMainLooper().idle();
+        move(350);
         assertTrue(island.getAlpha() > 0f);
         assertTrue(island.update(x, warm));
         assertFalse(island.accepts(x, warm));

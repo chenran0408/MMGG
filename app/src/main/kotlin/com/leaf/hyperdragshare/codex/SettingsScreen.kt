@@ -531,8 +531,8 @@ internal fun portalSettingEntries(
     entries += pressEntries.single { it.id == "press.tile" }
     row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站与分词",
         icon = MiuixIcons.Symbol.NotificationsStatusBar.toImageVector(),
-        summary = "拖到顶部松手存入。轻点顶部胶囊打开中转站，长按拖出最新一项",
-        keywords = "超级岛 岛 拖拽 存入 点开 长按 拖出",
+        summary = "拖到顶部松手存入。开启通知后，点开超级岛进入中转站拖出图文",
+        keywords = "超级岛 焦点通知 拖拽 存入 点开 拖出",
     ) { title, summary, enabled ->
         SwitchPreference(
             title = title,

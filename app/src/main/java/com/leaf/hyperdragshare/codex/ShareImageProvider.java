@@ -129,12 +129,6 @@ public final class ShareImageProvider extends ContentProvider {
                 Binder.restoreCallingIdentity(identity);
             }
         }
-        if (StashClient.METHOD_ISLAND.equals(method)) {
-            enforcePortalCaller();
-            StashIslandDockController.portalChanged(extras.getBinder("owner"),
-                    extras.getParcelable("ready", android.os.ResultReceiver.class));
-            return Bundle.EMPTY;
-        }
         if (StashClient.METHOD_PUT.equals(method)) {
             enforcePortalCaller();
             return putInStash(extras);
