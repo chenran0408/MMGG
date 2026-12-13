@@ -211,8 +211,7 @@ final class DiagnosticBundleExporter {
     private static String buildSummary(String stateSummary, boolean fullDiagnostics) {
         StringBuilder out = new StringBuilder();
         out.append("MMGG diagnostic bundle\n")
-                .append("Version: ").append(BuildConfig.VERSION_NAME).append(" ( ")
-                .append(BuildConfig.VERSION_CODE).append(" )\n")
+                .append("Version: ").append(BuildConfig.VERSION_NAME).append('\n')
                 .append("Environment: ").append(android.os.Build.MANUFACTURER).append(' ')
                 .append(android.os.Build.MODEL).append("; Android ")
                 .append(android.os.Build.VERSION.RELEASE).append(" (SDK ")
