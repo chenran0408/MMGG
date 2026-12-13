@@ -18,9 +18,18 @@ final class StashIslandGeometry {
     }
 
     static StashIslandGeometry compute(WindowMetrics metrics, float density, int position, int trigger) {
+        if (!metrics.getWindowInsets().isVisible(WindowInsets.Type.statusBars())) return null;
+        return layout(metrics, density, position, trigger);
+    }
+
+    static StashIslandGeometry dock(WindowMetrics metrics, float density) {
+        return layout(metrics, density, DragShareSettings.SIMPLE_MENU_POSITION_BOTTOM, 0);
+    }
+
+    private static StashIslandGeometry layout(WindowMetrics metrics, float density, int position, int trigger) {
         WindowInsets insets = metrics.getWindowInsets();
         Rect bounds = metrics.getBounds();
-        if (bounds.width() >= bounds.height() || !insets.isVisible(WindowInsets.Type.statusBars())) return null;
+        if (bounds.width() >= bounds.height()) return null;
         Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
                 | WindowInsets.Type.mandatorySystemGestures());
         DisplayCutout cutout = insets.getDisplayCutout();
@@ -38,7 +47,8 @@ final class StashIslandGeometry {
         int width = Math.min(Math.round(168 * density), right - left - Math.round(32 * density));
         int margin = Math.round(16 * density);
         int x = Math.max(left + margin, Math.min(center - width / 2, right - margin - width));
-        int top = bounds.top + safe.top + Math.round(6 * density);
+        int statusTop = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
+        int top = bounds.top + Math.max(safe.top, statusTop) + Math.round(6 * density);
         int bottom = top + Math.round(48 * density);
         if (bottom > bounds.bottom - safe.bottom) return null;
         // A following menu yields the central slot, a fixed top menu owns its entire band.

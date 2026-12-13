@@ -108,6 +108,10 @@ internal fun stashShelfSize(width: Int, height: Int, density: Float, fontScale: 
 object StashOverlayPanel {
     private val main = Handler(Looper.getMainLooper())
     private var active: Shelf? = null
+        set(value) {
+            field = value
+            StashIslandDockController.panelChanged(value != null)
+        }
 
     @JvmStatic fun show(context: Context) {
         val app = context.applicationContext
@@ -132,6 +136,7 @@ object StashOverlayPanel {
             val shelf = active
             when {
                 shelf != null -> shelf.refresh()
+                StashIslandDockController.contentAdded() -> StashSavedNotice.dismiss()
                 Settings.canDrawOverlays(app) -> StashSavedNotice.show(app, count)
                 else -> Toast.makeText(app, "已存入中转站", Toast.LENGTH_SHORT).show()
             }

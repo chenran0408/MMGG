@@ -442,8 +442,8 @@ internal fun portalSettingEntries(
         )
     }
     row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站与分词",
-        summary = "拖到屏幕顶部松手即可暂存",
-        keywords = "超级岛 岛 拖拽 存入",
+        summary = "拖到顶部松手存入。轻点顶部胶囊打开中转站，长按拖出最新一项",
+        keywords = "超级岛 岛 拖拽 存入 点开 长按 拖出",
     ) { title, summary, enabled ->
         SwitchPreference(
             title = title,

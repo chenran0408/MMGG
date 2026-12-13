@@ -26,6 +26,8 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
     private final int rotation;
     private final int displayId;
     private boolean mounted;
+    private boolean ready;
+    private final android.os.Binder owner = new android.os.Binder();
     private int zone = -1;
 
     static StashIslandOverlay show(Context context, WindowManager windows, WindowManager.LayoutParams params,
@@ -50,6 +52,13 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
             return null;
         }
         island.mounted = true;
+        StashClient.islandChanged(context, island.owner, new android.os.ResultReceiver(island.getHandler()) {
+            @Override protected void onReceiveResult(int code, android.os.Bundle data) {
+                if (!island.mounted) return;
+                island.ready = true;
+                island.setAlpha(island.opacity());
+            }
+        });
         island.displays.registerDisplayListener(island, null);
         return island;
     }
@@ -82,13 +91,17 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
                 && !context.getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
+    private float opacity() {
+        return zone == 2 ? 1f : zone == 1 ? .94f : .78f;
+    }
+
     private void render(int next) {
         if (zone == next) return;
-        boolean animate = zone >= 0 && ValueAnimator.areAnimatorsEnabled();
+        boolean animate = ready && zone >= 0 && ValueAnimator.areAnimatorsEnabled();
         zone = next;
         label.setText(zone == 2 ? "松手存入" : "拖入中转站");
         float scale = zone == 2 ? 1f : zone == 1 ? .96f : .90f;
-        float opacity = zone == 2 ? 1f : zone == 1 ? .94f : .78f;
+        float opacity = opacity();
         label.animate().cancel();
         animate().cancel();
         if (animate) {
@@ -97,7 +110,7 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
         } else {
             label.setScaleX(scale);
             label.setScaleY(scale);
-            setAlpha(opacity);
+            setAlpha(ready ? opacity : 0f);
         }
     }
 
@@ -149,5 +162,6 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
         label.animate().cancel();
         animate().cancel();
         windows.removeViewImmediate(this);
+        StashClient.islandChanged(getContext(), owner, null);
     }
 }

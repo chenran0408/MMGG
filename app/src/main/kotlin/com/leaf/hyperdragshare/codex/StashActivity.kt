@@ -14,6 +14,9 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 
+// An old Activity may still be writing the same import when its replacement starts.
+internal val stashImportDispatcher = Dispatchers.IO.limitedParallelism(1)
+
 /** Transparent share receiver; all content is used through the floating tray. */
 class StashActivity : ComponentActivity() {
     private var pendingImport: Intent? = null
@@ -67,7 +70,7 @@ class StashActivity : ComponentActivity() {
         message = null
         try {
             val app = applicationContext
-            withContext(Dispatchers.IO) {
+            withContext(stashImportDispatcher) {
                 val savedCount = StashStore(app).use { store ->
                     when {
                         incoming.type == "text/plain" -> {

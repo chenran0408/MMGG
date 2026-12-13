@@ -138,6 +138,22 @@ public final class StashStore implements AutoCloseable {
         return new Entry(id, KIND_IMAGE, values.getAsString("text"), fileName, storedMime, createdAt, batchId, batchOrder);
     }
 
+    private static final String NEWEST_FIRST = "created_at DESC, rowid DESC";
+
+    record DockSnapshot(int count, Entry latest) {}
+
+    DockSnapshot dockSnapshot() throws IOException {
+        // Read count and drag source in the same snapshot without materializing the shelf.
+        String query = "SELECT " + String.join(", ", COLUMNS) + ", (SELECT count(*) FROM " + TABLE
+                + ") FROM " + TABLE + " ORDER BY " + NEWEST_FIRST + " LIMIT 1";
+        try (Cursor cursor = database.getReadableDatabase().rawQuery(query, null)) {
+            return cursor.moveToFirst() ? new DockSnapshot(cursor.getInt(COLUMNS.length), readEntry(cursor))
+                    : new DockSnapshot(0, null);
+        } catch (SQLiteException error) {
+            throw databaseFailure("read stash capsule", error);
+        }
+    }
+
     public List<Entry> listEntries() throws IOException {
         List<Entry> entries = new ArrayList<>();
         cleanupPendingDeletions();
@@ -148,7 +164,7 @@ public final class StashStore implements AutoCloseable {
                 null,
                 null,
                 null,
-                "created_at DESC, rowid DESC")) {
+                NEWEST_FIRST)) {
             while (cursor.moveToNext()) {
                 entries.add(readEntry(cursor));
             }
