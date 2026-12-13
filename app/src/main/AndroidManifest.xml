@@ -125,13 +125,6 @@
             android:theme="@style/Theme.DragShare.BigBangOverlay" />
 
         <activity
-            android:name=".TouchProbeActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:taskAffinity="" />
-
-        <activity
             android:name=".ImageOcrActivity"
             android:taskAffinity=""
             android:theme="@style/Theme.DragShare.BigBangOverlay"

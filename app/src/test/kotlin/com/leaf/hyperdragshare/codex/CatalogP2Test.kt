@@ -58,11 +58,11 @@ class CatalogP2Test {
         var opened = false
         val rows = listOf(
             SettingEntry("window", "悬浮窗", SettingModule.FREEFORM, "窗体布局") {},
-            SettingEntry("reload", "重载", SettingModule.GENERAL, "高级重启", open = { opened = true }) {},
+            SettingEntry("feedback", "反馈", SettingModule.GENERAL, "工具与诊断", open = { opened = true }) {},
             SettingEntry("theme", "主题", SettingModule.GENERAL, "显示") {},
         )
         queries.getValue(CatalogTab.HOME).value = "悬浮窗"
-        queries.getValue(CatalogTab.FEATURES).value = "重载"
+        queries.getValue(CatalogTab.FEATURES).value = "反馈"
         queries.getValue(CatalogTab.SETTINGS).value = "主题"
         fun result(tab: CatalogTab) = rows.single { it.matches(queries.getValue(tab).value) }.openSearchResult()
         assertEquals(SettingsRoute.Module(SettingModule.FREEFORM, "window"), result(CatalogTab.HOME))
@@ -75,7 +75,7 @@ class CatalogP2Test {
     }
 
     @Test fun handledFocusRespectsCollapseAndHighlightExpiresOnOriginalTimer() {
-        val row = SettingEntry("blur", "模糊半径", SettingModule.GESTURES, "高级设置") {}
+        val row = SettingEntry("blur", "模糊半径", SettingModule.GESTURES, "外观与布局") {}
         val collapsed = mutableStateOf(listOf(row.group))
         val group = pendingFocusGroup(listOf(row), row.id, false)
         assertEquals(row.group, group)
@@ -112,6 +112,31 @@ class CatalogP2Test {
         recomposer.cancel()
     }
 
+    @Test fun eachDurationFollowsItsOwnSwitchAndRemainsSearchable() {
+        val catalogs = mutableMapOf<Pair<Boolean, Boolean>, List<SettingEntry>>()
+        compose {
+            for (single in listOf(true, false)) {
+                for (dual in listOf(true, false)) {
+                    val settings = DragShareSettings.defaults().toBuilder().setSingleFingerDragEnabled(single)
+                        .setTwoFingerBigBangEnabled(dual).build()
+                    val rows = portalSettingEntries(activity, settings, true, true, false,
+                        {}, {}, {}, {}, {}, {}, { error("Unexpected save") })
+                    SideEffect { catalogs[single to dual] = rows }
+                }
+            }
+        }
+        assertEquals(4, catalogs.size)
+        catalogs.forEach { (switches, entries) ->
+            val (single, dual) = switches
+            val singleDuration = entries.single { it.matches("单指 确认时间") }
+            val dualDuration = entries.single { it.matches("双指 确认时间") }
+            assertEquals(single, singleDuration.enabled)
+            assertEquals(dual, dualDuration.enabled)
+            assertEquals(single, singleDuration.prerequisite == null)
+            assertEquals(dual, dualDuration.prerequisite == null)
+        }
+    }
+
     @Test fun bothDurationsAreEditableAndSavedIndependentlyAcrossTriggerStates() {
         val enabled = mutableStateOf(false)
         var entries = emptyList<SettingEntry>()
@@ -119,12 +144,12 @@ class CatalogP2Test {
         compose {
             key(enabled.value) {
                 val rows = portalSettingEntries(activity, DragShareSettings.readLocal(activity), true, true, false,
-                    {}, {}, {}, {}, {}, {}, {}, {}, { error("Unexpected save") })
+                    {}, {}, {}, {}, {}, {}, { error("Unexpected save") })
                 SideEffect { entries = rows }
             }
         }
         fun durations() = entries.filter { it.id in listOf("press.duration", "drag.twoFingerLongPressTimeout") }
-            .filter { it.enabled && it.prerequisite == null && it.summary.contains("开启按压触发后生效") }.map { it.id }
+            .filter { it.enabled && it.prerequisite == null }.map { it.id }
         val ids = durations()
         assertEquals(2, ids.size)
         DragShareSettings.readLocal(activity).toBuilder().setAccessibilityLongPressTimeoutMillis(850).build().saveLocal(activity)

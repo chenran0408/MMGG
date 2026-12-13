@@ -20,8 +20,13 @@ import top.yukonga.miuix.kmp.preference.SliderPreference
 import kotlin.math.roundToInt
 
 @Composable
-internal fun thumbTriggerEntries(context: Context,
-    settings: DragShareSettings, onDurationChanged: (Int) -> Unit): List<SettingEntry> {
+internal fun thumbTriggerEntries(
+    context: Context,
+    settings: DragShareSettings,
+    onSingleChanged: (Boolean) -> Unit,
+    onDualChanged: (Boolean) -> Unit,
+    onDurationChanged: (Int) -> Unit,
+): List<SettingEntry> {
     var addingTile by remember { mutableStateOf(false) }
     var tileMessage by remember { mutableStateOf<String?>(null) }
     var thumb by remember { mutableStateOf(ThumbTriggerSettings.read(context)) }
@@ -45,7 +50,7 @@ internal fun thumbTriggerEntries(context: Context,
         portalInjection = ModuleActivation.injectionStatus(context)
         portalRoot = ModuleActivation.portalRootStatus(context)
     }
-    val triggerTitle = "按住取词、分词与拖拽"
+    val triggerTitle = "启用按压触发"
     val durationTitle = "单指拖拽确认时间"
     val tileTitle = "添加“点取内容”磁贴"
     val keywords = "按压 长按 evdev 点取 识字 分词 双指 单指 拖拽"
@@ -54,9 +59,9 @@ internal fun thumbTriggerEntries(context: Context,
         portalInjection == ModuleActivation.ReportedStatus.UNKNOWN -> "传送门状态待确认；可先保存开关，再查看运行诊断"
         portalRoot == ModuleActivation.ReportedStatus.UNAVAILABLE -> "传送门 Root 检查未通过；已授权时请查看运行诊断"
         portalRoot == ModuleActivation.ReportedStatus.UNKNOWN -> "传送门 Root 暂时无法确认；可先保存开关，再查看运行诊断"
-        else -> "单指长按进入文字或图片拖拽；双指长按打开分词与大爆炸"
+        else -> ""
     }
-    val durationSummary = "开启按压触发后生效。单指按住达到此时长后进入拖拽，双指单独计时。范围 250–3000 ms，默认 600 ms"
+    val switchSummary = if (thumb.enabled) null else "开启按压触发后生效"
     val tileSummary = tileMessage ?: "从控制中心点取文字或图片"
 
     return listOf(
@@ -70,7 +75,7 @@ internal fun thumbTriggerEntries(context: Context,
             content = { enabled ->
                 SwitchPreference(
                     title = triggerTitle,
-                    summary = triggerSummary,
+                    summary = triggerSummary.ifBlank { null },
                     enabled = enabled,
                     checked = thumb.enabled,
                     onCheckedChange = { checked ->
@@ -93,16 +98,36 @@ internal fun thumbTriggerEntries(context: Context,
             },
         ),
         SettingEntry(
+            id = "press.single",
+            title = "单指长按拖拽",
+            module = SettingModule.PORTAL,
+            group = "触发与识别",
+            keywords = "单指 拖动 预览",
+        ) { enabled ->
+            SwitchPreference(title = "单指长按拖拽", summary = switchSummary, enabled = enabled,
+                checked = settings.singleFingerDragEnabled, onCheckedChange = onSingleChanged)
+        },
+        SettingEntry(
+            id = "press.dual",
+            title = "双指长按分词",
+            module = SettingModule.PORTAL,
+            group = "触发与识别",
+            keywords = "双指 大爆炸 图片识字 OCR",
+        ) { enabled ->
+            SwitchPreference(title = "双指长按分词", summary = switchSummary, enabled = enabled,
+                checked = settings.twoFingerBigBangEnabled, onCheckedChange = onDualChanged)
+        },
+        SettingEntry(
             id = "press.duration",
             title = durationTitle,
             module = SettingModule.PORTAL,
             group = "触发与识别",
-            summary = durationSummary,
-            keywords = keywords,
+            enabled = settings.singleFingerDragEnabled,
+            prerequisite = if (!settings.singleFingerDragEnabled) "先开启单指长按拖拽" else null,
+            keywords = "单指 长按 时间 毫秒 拖拽",
             content = { enabled ->
                 SliderPreference(
                     title = durationTitle,
-                    summary = durationSummary,
                     enabled = enabled,
                     value = duration,
                     valueText = "${duration.roundToInt()} ms",

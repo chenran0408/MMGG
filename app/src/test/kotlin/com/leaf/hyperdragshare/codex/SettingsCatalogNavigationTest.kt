@@ -21,13 +21,21 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
 class SettingsCatalogNavigationTest {
+    @Test fun restartSearchLeadsToRuntimeDiagnostics() {
+        for (query in listOf("重启", "重载 作用域", "软重启 android", "运行诊断")) {
+            assertTrue(query, matchesRuntimeDiagnostics(query))
+        }
+    }
+
     @Test
     fun resultLocationOmitsRepeatedTitleWhileFullTitleRemainsSearchable() {
-        val entry = SettingEntry("runtime.restart.Android", "软重启 Android",
-            SettingModule.GENERAL, "高级重启") {}
-        assertEquals("通用设置 › 高级重启", entry.location)
-        assertEquals("通用设置 › 高级重启 › 软重启 Android", entry.path)
-        assertTrue(entry.matches("Android 高级重启"))
+        val entries = productionEntries(SettingModule.PORTAL)
+        assertEquals(SettingModule.PORTAL.groups.toSet(), entries.map { it.group }.toSet())
+        val entry = entries.single { it.id == "press.single" }
+        assertEquals("传送门与大爆炸 › 触发与识别", entry.location)
+        assertEquals("传送门与大爆炸 › 触发与识别 › 单指长按拖拽", entry.path)
+        assertTrue(entry.matches("单指 拖拽"))
+        assertTrue(entries.single { it.id == "press.dual" }.matches("双指 分词"))
     }
 
     @Test
@@ -97,7 +105,7 @@ class SettingsCatalogNavigationTest {
     @Test
     fun lowFrequencyGroupsStartCollapsedWithoutRemovingSettings() {
         assertEquals(
-            setOf("拖拽菜单外观", "拖拽触摸与滚动"),
+            setOf("菜单外观"),
             defaultCollapsedSettingGroups(SettingModule.PORTAL),
         )
         assertEquals(
@@ -134,7 +142,7 @@ class SettingsCatalogNavigationTest {
     @Test fun islandSearchLocatesTheStashSwitch() {
         val entries = productionEntries(SettingModule.PORTAL)
         val island = entries.single { it.id == "stash.island" }
-        assertEquals("中转站", island.group)
+        assertEquals("中转站与分词", island.group)
         for (query in listOf("超级岛", "岛")) {
             assertTrue(island.matches(query))
             assertNotNull(settingsFocusTarget(settingEntryListKeys(entries), island.id))
@@ -151,7 +159,7 @@ class SettingsCatalogNavigationTest {
             composeView.setContent {
                 val entries = if (module == SettingModule.PORTAL) {
                     portalSettingEntries(activity, DragShareSettings.readLocal(activity), true, true, false,
-                        {}, {}, {}, {}, {}, {}, {}, {}, { error("Unexpected save") })
+                        {}, {}, {}, {}, {}, {}, { error("Unexpected save") })
                 } else gestureSettingEntries(activity, onManageTargets = {})
                 SideEffect { captured.set(entries.filter { it.module == module }) }
             }

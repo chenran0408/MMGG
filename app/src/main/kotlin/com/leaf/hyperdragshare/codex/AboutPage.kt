@@ -64,7 +64,7 @@ fun DragShareAboutPage(
             Column(Modifier.fillMaxWidth().firstCard(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(painterResource(R.drawable.ic_about_foreground), null, Modifier.size(100.dp))
                 Text("MMGG", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                Text("v${BuildConfig.VERSION_NAME}",
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 14.sp)
             }
         }

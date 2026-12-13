@@ -70,7 +70,6 @@ internal sealed interface SettingsRoute : NavKey, java.io.Serializable {
     data object HoneycombLayout : SettingsRoute
     data object HoneycombTargets : SettingsRoute
     data object Licenses : SettingsRoute
-    data object GestureTutorial : SettingsRoute
 }
 
 internal fun SettingEntry.openSearchResult(): SettingsRoute? = when {
@@ -130,14 +129,12 @@ fun DragShareSettingsApp(context: Context, theme: HyperThemeState, openGestures:
         val directory = (featureEntries + portalSettingEntries(context, settings,
             overlayGranted = activationMonitor.overlayGranted,
             portalEnabled = featureFlags?.portal, portalRestartPending = portalRestartPending,
-            onRuntimeAction = { runtimeAction = it },
             onOpenVisibility = { backStack.add(SettingsRoute.Visibility) },
             onOpenOrder = { backStack.add(SettingsRoute.Order) },
             onOpenBlacklist = { backStack.add(SettingsRoute.Blacklist) },
             onOpenGames = { backStack.add(SettingsRoute.Games) },
             onOpenAbout = { backStack.add(SettingsRoute.About) }, persist = persist,
             onOpenProblemDiagnostics = { backStack.add(SettingsRoute.ProblemDiagnostics) },
-            onOpenGestureTutorial = { backStack.add(SettingsRoute.GestureTutorial) },
         ) + gestureSettingEntries(
             context,
             gesturesEnabled = featureFlags?.gestures(legacyGestureEnabled) ?: legacyGestureEnabled,
@@ -233,11 +230,6 @@ fun DragShareSettingsApp(context: Context, theme: HyperThemeState, openGestures:
                         onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
                     )
                 }
-                entry(SettingsRoute.GestureTutorial) {
-                    GestureTutorialPage(settings = currentSettings.value, onBack = {
-                        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                    })
-                }
                 entry(SettingsRoute.Diagnostics) {
                     ActivationDiagnosticsPage(
                         context = context,
@@ -251,12 +243,6 @@ fun DragShareSettingsApp(context: Context, theme: HyperThemeState, openGestures:
                         context = context,
                         monitor = currentActivationMonitor.value,
                         onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        onOpenTouchDiagnostics = {
-                            context.startActivity(
-                                Intent(context, TouchProbeActivity::class.java)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        },
                     )
                 }
             }
@@ -287,14 +273,12 @@ internal fun portalSettingEntries(
     overlayGranted: Boolean,
     portalEnabled: Boolean?,
     portalRestartPending: Boolean,
-    onRuntimeAction: (RuntimeAction) -> Unit,
     onOpenVisibility: () -> Unit,
     onOpenOrder: () -> Unit,
     onOpenBlacklist: () -> Unit,
     onOpenGames: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenProblemDiagnostics: () -> Unit,
-    onOpenGestureTutorial: () -> Unit,
     persist: (DragShareSettingsMutation) -> DragShareSettings,
 ): List<SettingEntry> {
     val coroutineScope = rememberCoroutineScope()
@@ -383,10 +367,10 @@ internal fun portalSettingEntries(
         id: String, title: String, module: SettingModule, group: String,
         summary: String = "", keywords: String = "", icon: androidx.compose.ui.graphics.vector.ImageVector = settingGroupIcon(module, group),
         enabled: Boolean = true, prerequisite: String? = null, open: (() -> Unit)? = null,
-        body: @Composable (String, String, Boolean) -> Unit,
+        body: @Composable (String, String?, Boolean) -> Unit,
     ) {
         entries += SettingEntry(id, title, module, group, summary, keywords, icon, enabled, prerequisite, open) {
-            body(title, summary, it)
+            body(title, summary.ifBlank { null }, it)
         }
     }
     fun navigationRow(
@@ -394,7 +378,7 @@ internal fun portalSettingEntries(
         title: String,
         module: SettingModule,
         group: String,
-        summary: String,
+        summary: String = "",
         keywords: String = "",
         icon: androidx.compose.ui.graphics.vector.ImageVector = settingGroupIcon(module, group),
         enabled: Boolean = true,
@@ -405,19 +389,23 @@ internal fun portalSettingEntries(
             rowTitle, rowSummary, rowEnabled ->
             ArrowPreference(
                 title = rowTitle,
-                summary = rowSummary.ifBlank { null },
+                summary = rowSummary,
                 enabled = rowEnabled,
                 onClick = onClick,
             )
         }
     }
-    entries += thumbTriggerEntries(context, settings) { timeout ->
+    entries += thumbTriggerEntries(context, settings,
+        onSingleChanged = { checked -> persist { _ -> setSingleFingerDragEnabled(checked) } },
+        onDualChanged = { checked -> persist { _ -> setTwoFingerBigBangEnabled(checked) } },
+    ) { timeout ->
         persist { _ ->
             setAccessibilityLongPressTimeoutMillis(timeout)
         }
     }
     row("drag.disableSingleFingerInLandscape", "横屏时禁用单指长按", SettingModule.PORTAL, "触发与识别",
-        summary = "双指长按分词仍可使用",
+        enabled = settings.singleFingerDragEnabled,
+        prerequisite = if (!settings.singleFingerDragEnabled) "先开启单指长按拖拽" else null,
         keywords = "横屏 单指 长按 拖拽 误触",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -431,8 +419,10 @@ internal fun portalSettingEntries(
         )
     }
     row("drag.twoFingerLongPressTimeout", "双指分词确认时间", SettingModule.PORTAL, "触发与识别",
-        summary = "开启按压触发后生效。从第二指按下开始计时",
-        keywords = "双指 长按 时间 毫秒 分词 大爆炸 触发 拖拽 单指 第二指",
+        summary = "从第二指按下开始计时",
+        enabled = settings.twoFingerBigBangEnabled,
+        prerequisite = if (!settings.twoFingerBigBangEnabled) "先开启双指长按分词" else null,
+        keywords = "双指 长按 时间 毫秒 分词 大爆炸 第二指",
     ) { title, summary, enabled ->
         SliderPreference(
             title = title,
@@ -441,7 +431,7 @@ internal fun portalSettingEntries(
             valueText = "${twoFingerLongPressTimeout.roundToInt()} ms",
             valueRange = DragShareSettings.MIN_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS.toFloat()
                 ..DragShareSettings.MAX_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS.toFloat(),
-            steps = 24,
+            steps = 54,
             showKeyPoints = true,
             keyPoints = listOf(250f, 600f, 1200f, 2000f, 3000f),
             onValueChange = { twoFingerLongPressTimeout = it },
@@ -451,8 +441,8 @@ internal fun portalSettingEntries(
             enabled = enabled,
         )
     }
-    row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站",
-        summary = "单指拖拽时在顶部显示超级岛，松手存入中转站",
+    row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站与分词",
+        summary = "拖到屏幕顶部松手即可暂存",
         keywords = "超级岛 岛 拖拽 存入",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -464,23 +454,11 @@ internal fun portalSettingEntries(
         )
     }
     val openStash = { StashOverlayPanel.show(context); Unit }
-    navigationRow("stash.open", "打开侧边中转站", SettingModule.PORTAL, "中转站",
-        summary = "临时收集图文，按住内容拖出",
+    navigationRow("stash.open", "打开侧边中转站", SettingModule.PORTAL, "中转站与分词",
         icon = MiuixIcons.Symbol.Folder.toImageVector(), onClick = openStash,
     )
-    RuntimeAction.entries.forEach { action ->
-        val common = action == RuntimeAction.ReloadApps
-        navigationRow(
-            if (common) "runtime.reload" else "runtime.restart.${action.name}",
-            action.title, SettingModule.GENERAL,
-            if (common) "运行与权限" else "高级重启",
-            summary = "",
-            keywords = if (common) "热重载 重载模块 应用进程 复制直达 作用域" else "重启 重载系统框架",
-            onClick = { onRuntimeAction(action) },
-        )
-    }
     row("trustservice.disableRisk", "禁用风险检测", SettingModule.GENERAL, "运行与权限",
-        summary = "用于 MiTrustService 连接受限。修改后仅重载 MiTrustService，可能中断连接。",
+        summary = "修改后会重载 MiTrustService，连接可能中断",
         keywords = "MiTrustService MRM 风险 root 系统服务 Hook",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -523,7 +501,7 @@ internal fun portalSettingEntries(
         "全局兼容澎湃 AI 引擎签名校验",
         SettingModule.GENERAL,
         "运行与权限",
-        summary = "开启后，普通应用可通过 AICR Core 的指定系统签名比较；插件版本、能力和其他权限检查仍有效。调用方提交的文字或图片会交给 AICR 处理。默认关闭。",
+        summary = "普通应用可通过指定签名校验，将图文交给 AICR 处理",
         keywords = "AICR 小米 澎湃AI 白名单 签名 全局 所有应用 OCR 条码权限",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -586,13 +564,13 @@ internal fun portalSettingEntries(
     }
 
     navigationRow("avoid.blacklist", "应用黑名单", SettingModule.PORTAL, "应用避让",
-        summary = "自动取词和 Hyper 手势共用此名单；桌面、输入法的内置排除只影响取词",
+        summary = "自动取词和手势共用，桌面与输入法的内置排除仅限取词",
         keywords = "黑名单 取词 手势 排除", icon = MiuixIcons.Symbol.Blocklist.toImageVector(),
         onClick = onOpenBlacklist,
     )
 
     row("avoid.games", "游戏内暂停自动触发", SettingModule.PORTAL, "应用避让",
-        summary = "游戏中暂停自动取词和 Hyper 手势；手动点取、主动识屏仍可用",
+        summary = "暂停自动取词和手势，仍可手动点取或识屏",
         keywords = "游戏 取词 手势 避让",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -609,16 +587,12 @@ internal fun portalSettingEntries(
     }
 
     navigationRow("avoid.gameApps", "手动添加游戏", SettingModule.PORTAL, "应用避让",
-        summary = if (settings.manualGamePackages.isEmpty()) {
-            "手动选择应用，自动取词和 Hyper 手势均会避让"
-        } else {
-            "已选 ${settings.manualGamePackages.size} 个；自动取词和 Hyper 手势均会避让"
-        },
+        summary = if (settings.manualGamePackages.isEmpty()) "" else "已选 ${settings.manualGamePackages.size} 个",
         keywords = "游戏 名单 手动 添加",
         onClick = onOpenGames,
     )
 
-    row("segmentation.haptic", "选词触感反馈", SettingModule.PORTAL, "分词与取用",
+    row("segmentation.haptic", "选词触感反馈", SettingModule.PORTAL, "中转站与分词",
         keywords = "选词 震动 触感",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -634,7 +608,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("segmentation.exitCopy", "复制后退出", SettingModule.PORTAL, "分词与取用",
+    row("segmentation.exitCopy", "复制后退出", SettingModule.PORTAL, "中转站与分词",
         keywords = "分词 复制 退出",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -683,19 +657,17 @@ internal fun portalSettingEntries(
     }
 
     navigationRow("drag.targets", "拖拽分享目标", SettingModule.PORTAL, "拖拽分享",
-        summary = "按应用分别控制每个分享入口",
         keywords = "分享目标 应用 显示 隐藏 菜单可见性",
         icon = MiuixIcons.Symbol.Show.toImageVector(), onClick = onOpenVisibility,
     )
 
     navigationRow("drag.order", "拖拽分享目标排序", SettingModule.PORTAL, "拖拽分享",
-        summary = "拖动应用条目调整显示顺序",
         keywords = "分享目标 应用 排序 菜单排序",
         icon = MiuixIcons.Symbol.Sort1.toImageVector(), onClick = onOpenOrder,
     )
 
-    row("stash.storage", "图片暂存", SettingModule.PORTAL, "中转站",
-        summary = "分享副本满24小时后在使用时清理，保留中转站原内容",
+    row("stash.storage", "图片暂存", SettingModule.PORTAL, "中转站与分词",
+        summary = "分享副本满 24 小时后在下次使用时清理，保留原件",
         keywords = "图片 暂存 清理",
     ) { title, summary, enabled ->
         BasicComponent(
@@ -704,8 +676,8 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.style", "拖拽样式", SettingModule.PORTAL, "拖拽菜单外观",
-        summary = "现代样式含选中弹起、发光与柔光玻璃；系统不支持时使用普通模糊",
+    row("drag.style", "拖拽样式", SettingModule.PORTAL, "菜单外观",
+        summary = "现代样式在玻璃不可用时使用普通模糊",
         keywords = "简洁 流光 环形 现代 选中目标 弹起 动画 发亮 柔光 玻璃",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
@@ -723,8 +695,8 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.position", "菜单出现位置", SettingModule.PORTAL, "拖拽菜单外观",
-        summary = "靠近手：向左拖在左侧、向右拖在右侧；跟随拖拽边可切换四边",
+    row("drag.position", "菜单出现位置", SettingModule.PORTAL, "菜单外观",
+        summary = "靠近手按拖动方向选左右，跟随拖拽边可切换四边",
         keywords = "菜单 顶部 底部 左侧 右侧 靠近手 跟随拖拽边 位置",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
@@ -750,8 +722,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.simple.opacity", "背景不透明度", SettingModule.PORTAL, "拖拽菜单外观",
-        summary = "",
+    row("drag.simple.opacity", "背景不透明度", SettingModule.PORTAL, "菜单外观",
         keywords = "简洁 背景 透明",
         enabled = dragSharingEnabled && settings.uiStyle == DragShareSettings.STYLE_SIMPLE,
         prerequisite = dragSharingPrerequisite ?: "选择简洁拖拽样式后可调整",
@@ -775,8 +746,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.simple.radius", "背景圆角", SettingModule.PORTAL, "拖拽菜单外观",
-        summary = "",
+    row("drag.simple.radius", "背景圆角", SettingModule.PORTAL, "菜单外观",
         keywords = "简洁 背景 圆角",
         enabled = dragSharingEnabled && settings.uiStyle == DragShareSettings.STYLE_SIMPLE,
         prerequisite = dragSharingPrerequisite ?: "选择简洁拖拽样式后可调整",
@@ -800,8 +770,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.simple.edge", "菜单到屏幕边缘距离", SettingModule.PORTAL, "拖拽菜单外观",
-        summary = "简洁与现代样式使用此距离；底侧菜单会向上留出间距，并按可用安全区域定位。",
+    row("drag.simple.edge", "菜单到屏幕边缘距离", SettingModule.PORTAL, "菜单外观",
         keywords = "简洁 菜单 边缘 距离",
         enabled = dragSharingEnabled && (settings.uiStyle == DragShareSettings.STYLE_SIMPLE
                 || settings.uiStyle == DragShareSettings.STYLE_MODERN),
@@ -827,15 +796,15 @@ internal fun portalSettingEntries(
     }
 
     val modernEnabled = dragSharingEnabled && settings.uiStyle == DragShareSettings.STYLE_MODERN
-    row("drag.modern.nativeGlass", "优先使用原生柔光玻璃", SettingModule.PORTAL, "拖拽菜单外观",
-        summary = "关闭或材质不可用时使用普通窗口模糊，系统不支持模糊时使用纯色",
+    row("drag.modern.nativeGlass", "优先使用原生柔光玻璃", SettingModule.PORTAL, "菜单外观",
+        summary = "不可用时依次回退到普通模糊、纯色",
         enabled = modernEnabled, prerequisite = dragSharingPrerequisite ?: "选择现代拖拽样式后可调整",
     ) { title, summary, enabled ->
         SwitchPreference(title = title, summary = summary, enabled = enabled,
             checked = settings.modernNativeGlassEnabled,
             onCheckedChange = { value -> persist { _ -> setModernNativeGlassEnabled(value) } })
     }
-    row("drag.modern.blur", "模糊半径", SettingModule.PORTAL, "拖拽菜单外观",
+    row("drag.modern.blur", "模糊半径", SettingModule.PORTAL, "菜单外观",
         keywords = "现代 柔光 玻璃 背景 模糊",
         enabled = dragSharingEnabled && settings.uiStyle == DragShareSettings.STYLE_MODERN,
         prerequisite = dragSharingPrerequisite ?: "选择现代拖拽样式后可调整",
@@ -860,7 +829,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.modern.opacity", "底板不透明度", SettingModule.PORTAL, "拖拽菜单外观",
+    row("drag.modern.opacity", "底板不透明度", SettingModule.PORTAL, "菜单外观",
         summary = if (modernBlurRadius.roundToInt() == 0) "模糊半径为 0，当前使用纯色底板" else "系统支持窗口模糊时生效",
         keywords = "现代 柔光 玻璃 底板 透明 不透明度",
         enabled = modernEnabled && modernBlurRadius.roundToInt() > 0,
@@ -886,7 +855,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.icons.opacity", "图标不透明度", SettingModule.PORTAL, "拖拽菜单外观",
+    row("drag.icons.opacity", "图标不透明度", SettingModule.PORTAL, "菜单外观",
         summary = "同时影响应用图标和名称",
         keywords = "分享菜单 图标 透明",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
@@ -911,7 +880,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.blockTouch", "阻止背景滑动", SettingModule.PORTAL, "拖拽触摸与滚动",
+    row("drag.blockTouch", "阻止背景滑动", SettingModule.PORTAL, "拖拽分享",
         summary = "MMGG 开始后尝试取消原页面触摸",
         keywords = "拖拽 背景 触摸 滑动",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
@@ -929,8 +898,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.close", "离开菜单区域时关闭", SettingModule.PORTAL, "拖拽触摸与滚动",
-        summary = "离开菜单或触发区域后关闭；重新进入可再次打开",
+    row("drag.close", "离开菜单区域时关闭", SettingModule.PORTAL, "拖拽分享",
         keywords = "分享菜单 离开 关闭",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
@@ -947,8 +915,8 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.scrollEdge", "菜单边缘滚动范围", SettingModule.PORTAL, "拖拽触摸与滚动",
-        summary = "靠近当前菜单两端时滚动（横屏左右、竖屏上下），每端最多约占菜单长度的一半。呼出距离下限为 72 dp，圆形菜单为 76 dp。",
+    row("drag.scrollEdge", "菜单边缘滚动范围", SettingModule.PORTAL, "拖拽分享",
+        summary = "每端最多占菜单长度的一半",
         keywords = "边缘触发距离 滚动",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
@@ -972,7 +940,7 @@ internal fun portalSettingEntries(
         )
     }
 
-    row("drag.scrollSpeed", "滚动速度", SettingModule.PORTAL, "拖拽触摸与滚动",
+    row("drag.scrollSpeed", "滚动速度", SettingModule.PORTAL, "拖拽分享",
         keywords = "分享菜单 滚动 速度",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
@@ -997,7 +965,7 @@ internal fun portalSettingEntries(
     }
 
     row("copy.enabled", "复制直达与分词", SettingModule.COPY_DIRECT, "启用与触发",
-        summary = "使用系统复制直达卡片，保留分词和指定浏览器，去除应用商店推广；需启用传送门/AICR作用域",
+        summary = "需启用传送门和 AI 引擎作用域",
         keywords = "剪贴板 复制卡片 实体 识别 执行动作",
     ) { title, summary, enabled ->
         SwitchPreference(
@@ -1033,13 +1001,7 @@ internal fun portalSettingEntries(
     }
 
     row("copy.browser", "复制直达浏览器", SettingModule.COPY_DIRECT, "目标应用",
-        summary = if (copyDirectBrowserUnavailable) {
-            "当前已选浏览器不可用，请重新选择；也可改为跟随系统默认"
-        } else if (copyDirectBrowserPackage.isEmpty()) {
-            "跟随系统默认浏览器；在系统设置中更换后，下次打开链接自动跟随"
-        } else {
-            "固定使用所选浏览器；选择“跟随系统默认浏览器”可与系统设置同步"
-        },
+        summary = if (copyDirectBrowserUnavailable) "所选浏览器不可用，请重新选择" else "",
         keywords = "链接 网页 浏览器 默认 系统 同步",
         enabled = copyDirectEnabled,
         prerequisite = "先启用复制直达与分词",
@@ -1068,7 +1030,7 @@ internal fun portalSettingEntries(
 
     val activityContext = androidx.compose.ui.platform.LocalContext.current
     navigationRow("app.theme", "主题与外观", SettingModule.GENERAL, "主题与显示",
-        summary = "设置界面配色、液态玻璃与流光背景", keywords = "浅色 深色 系统 莫奈 强调色",
+        keywords = "配色 液态玻璃 流光背景 浅色 深色 系统 莫奈 强调色",
         onClick = {
             val intent = HyperThemeActivity.intent(activityContext)
             if (activityContext !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1110,7 +1072,6 @@ internal fun portalSettingEntries(
     }
 
     row("theme", "悬浮面板主题", SettingModule.GENERAL, "主题与显示",
-        summary = "仅影响悬浮面板",
         keywords = "深色 暗色 浅色 跟随系统",
     ) { title, summary, enabled ->
         OverlayDropdownPreference(
@@ -1134,11 +1095,6 @@ internal fun portalSettingEntries(
     )
 
     row("log.level", "日志输出等级", SettingModule.GENERAL, "工具与诊断",
-        summary = when (settings.logLevel) {
-            DragShareSettings.LOG_LEVEL_DISABLED -> "不输出模块日志"
-            DragShareSettings.LOG_LEVEL_DEBUG -> "记录运行环境与输入诊断步骤"
-            else -> "记录当前常规运行信息"
-        },
         keywords = "调试 信息 日志",
     ) { title, summary, enabled ->
         OverlayDropdownPreference(
@@ -1202,12 +1158,7 @@ internal fun portalSettingEntries(
     }
 
     entries += unifiedDiagnosticsEntry(onOpenProblemDiagnostics)
-    navigationRow("gesture.tutorial", "操作教程", SettingModule.GENERAL, "工具与诊断",
-        summary = "分词拖出文字与拖出图片的演示", keywords = "帮助 使用 教程 文字 图片 拖拽",
-        onClick = onOpenGestureTutorial)
-
     row("app.update", "检查更新", SettingModule.GENERAL, "关于",
-        summary = "查看正式版更新说明，下载并安装新版本",
         keywords = "更新 版本 升级 下载 安装 release", icon = MiuixIcons.Symbol.Update.toImageVector(),
     ) { title, _, enabled -> AppUpdatePreference(title = title, enabled = enabled) }
     navigationRow("about", "关于 MMGG", SettingModule.GENERAL, "关于",

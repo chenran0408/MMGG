@@ -91,7 +91,7 @@ internal fun hookFeatureSettingEntries(
             retry -> "读取失败，点击重新读取"
             checked == null -> "正在读取开关状态…"
             sidebar && flags?.portal == false -> "请先开启传送门总开关"
-            sidebar -> "重载手机管家或软重启后生效，不影响独立中转站"
+            sidebar -> "重载手机管家或软重启后生效"
             module in pending -> "已保存，待软重启生效"
             else -> "修改后需软重启 Android"
         }
@@ -132,7 +132,7 @@ internal fun hookFeatureSettingEntries(
         }
     }
     val featureEntries = listOf(
-        entry(SettingModule.PORTAL, "总开关", HookFeatureFlags.PORTAL, flags?.portal),
+        entry(SettingModule.PORTAL, "触发与识别", HookFeatureFlags.PORTAL, flags?.portal),
         entry(SettingModule.GESTURES, "总开关与通用", HookFeatureFlags.GESTURES,
             flags?.gestures(legacyGesturesEnabled)),
         entry(SettingModule.FREEFORM, "总开关", HookFeatureFlags.FREEFORM, flags?.freeform),
@@ -147,7 +147,7 @@ internal fun hookFeatureSettingEntries(
             ArrowPreference(title = applyTitle, enabled = enabled, onClick = onApply)
         }
     }
-    val sidebar = entry(SettingModule.PORTAL, "中转站", HookFeatureFlags.STASH_SIDEBAR, flags?.stashSidebar)
+    val sidebar = entry(SettingModule.PORTAL, "中转站与分词", HookFeatureFlags.STASH_SIDEBAR, flags?.stashSidebar)
     return HookFeatureSettings(featureEntries + applyEntries + sidebar, flags,
         SettingModule.PORTAL in pending, SettingModule.GESTURES in pending)
 }

@@ -24,10 +24,8 @@ import com.hyperglass.ui.util.AppDialog
 import java.io.IOException
 
 internal enum class RuntimeAction(val title: String, val detail: String) {
-    ReloadApps("重载传送门与 AI 引擎", "按已启用的功能重载相关进程，可能中断识别或分享。"),
-    SystemUi("重启系统界面", "重启状态栏、导航和侧栏，当前手势或小窗操作会中断。"),
+    ReloadApps("重载已启用的作用域", "按已启用的功能重载相关进程，可能中断识别或分享。"),
     Android("软重启 Android", "重启 Android 运行环境，当前打开的应用会中断。"),
-    Device("整机重启", "重新启动手机，当前应用会关闭，请先保存内容。"),
 }
 
 @Composable
@@ -74,12 +72,7 @@ internal fun RuntimeActionDialog(
                                             result = if (ScopeRestart.reloadAppScopes(context, flags))
                                                 "重载操作已执行" else "传送门和复制直达均未启用"
                                         }
-                                        RuntimeAction.SystemUi -> {
-                                            ScopeRestart.restartSystemUi()
-                                            result = "已请求重启系统界面"
-                                        }
                                         RuntimeAction.Android -> ScopeRestart.restartAndroidRuntime()
-                                        RuntimeAction.Device -> ScopeRestart.restartDevice()
                                     }
                                     null
                                 } catch (error: IOException) {

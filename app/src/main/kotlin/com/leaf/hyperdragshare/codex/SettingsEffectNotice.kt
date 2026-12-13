@@ -42,7 +42,9 @@ internal fun classifySettingsEffectNotices(
         add(SettingsEffectNotice.GESTURE_EXCLUSIONS)
     }
 
-    if (previous.twoFingerLongPressTimeoutMillis != next.twoFingerLongPressTimeoutMillis
+    if (previous.singleFingerDragEnabled != next.singleFingerDragEnabled
+        || previous.twoFingerBigBangEnabled != next.twoFingerBigBangEnabled
+        || previous.twoFingerLongPressTimeoutMillis != next.twoFingerLongPressTimeoutMillis
         || previous.disableSingleFingerInLandscape != next.disableSingleFingerInLandscape
     ) {
         add(SettingsEffectNotice.ROOT_INPUT)

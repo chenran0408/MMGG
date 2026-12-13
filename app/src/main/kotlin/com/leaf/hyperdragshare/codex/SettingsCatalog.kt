@@ -6,7 +6,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.*
-import java.util.Locale
 
 internal enum class SettingModule(val title: String, val icon: ImageVector, val aliases: String = "") {
     PORTAL("传送门与大爆炸", MiuixIcons.Symbol.Layers.toImageVector()),
@@ -16,11 +15,11 @@ internal enum class SettingModule(val title: String, val icon: ImageVector, val 
     GENERAL("通用设置", MiuixIcons.Symbol.Settings.toImageVector());
 
     val groups: List<String> get() = when (this) {
-        PORTAL -> listOf("总开关", "触发与识别", "应用避让", "分词与取用", "拖拽分享", "中转站", "拖拽菜单外观", "拖拽触摸与滚动")
-        GESTURES -> listOf("总开关与通用", "底角触发", "动作与目标", "蜂巢布局", "布局动效", "高级设置")
+        PORTAL -> listOf("触发与识别", "拖拽分享", "中转站与分词", "菜单外观", "应用避让")
+        GESTURES -> listOf("总开关与通用", "底角触发", "动作与目标", "蜂巢布局", "外观与布局")
         FREEFORM -> listOf("总开关", "启动行为", "窗体布局", "窗外操作")
         COPY_DIRECT -> listOf("启用与触发", "目标应用")
-        GENERAL -> listOf("运行与权限", "主题与显示", "工具与诊断", "高级重启", "关于")
+        GENERAL -> listOf("运行与权限", "主题与显示", "工具与诊断", "关于")
     }
 }
 
@@ -52,7 +51,7 @@ internal val GESTURE_SETTING_CATEGORIES = listOf(
     ),
     SettingGroupCategory(
         id = "appearance", title = "外观与布局", summary = "图标尺寸、扇形排布和动画",
-        groups = setOf("布局动效", "高级设置"),
+        groups = setOf("外观与布局"),
     ),
 )
 
@@ -168,9 +167,9 @@ internal fun settingGroupIcon(module: SettingModule, group: String): ImageVector
 
 /** Low-frequency tuning groups start closed on the long settings pages. */
 internal fun defaultCollapsedSettingGroups(module: SettingModule): Set<String> = when (module) {
-    SettingModule.PORTAL -> setOf("拖拽菜单外观", "拖拽触摸与滚动")
+    SettingModule.PORTAL -> setOf("菜单外观")
     SettingModule.FREEFORM -> setOf("窗体布局", "窗外操作")
-    SettingModule.GENERAL -> setOf("工具与诊断", "高级重启", "关于")
+    SettingModule.GENERAL -> setOf("工具与诊断", "关于")
     else -> emptySet()
 }
 
@@ -192,10 +191,18 @@ internal data class SettingEntry(
     val path: String get() = "$location › $title"
     fun matches(query: String): Boolean {
         val category = if (module == SettingModule.GESTURES) gestureCategoryFor(this)?.title.orEmpty() else ""
-        val haystack = "$path $category ${module.aliases} $summary $keywords".lowercase(Locale.ROOT)
-        return query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).all(haystack::contains)
+        val haystack = "$path $category ${module.aliases} $summary $keywords"
+        return matchesSettingsQuery(haystack, query)
     }
 }
+
+internal fun matchesSettingsQuery(haystack: String, query: String): Boolean =
+    query.trim().split(Regex("\\s+")).all { haystack.contains(it, ignoreCase = true) }
+
+internal fun matchesRuntimeDiagnostics(query: String): Boolean = matchesSettingsQuery(
+    "首页 运行状态 运行诊断 作用域 重启 热重载 传送门 AI 引擎 ${RuntimeAction.ReloadApps.title} ${RuntimeAction.Android.title}",
+    query,
+)
 
 /** Existing searchable IDs that now lead to the single feedback and diagnostics page. */
 internal val UNIFIED_DIAGNOSTICS_ENTRY_IDS = setOf(
@@ -203,7 +210,6 @@ internal val UNIFIED_DIAGNOSTICS_ENTRY_IDS = setOf(
     "log.export",
     "gesture_compatibility_report",
     "gesture_feedback",
-    "touch.probe",
 )
 
 internal fun isUnifiedDiagnosticsEntryId(id: String): Boolean =
@@ -211,20 +217,17 @@ internal fun isUnifiedDiagnosticsEntryId(id: String): Boolean =
 
 internal fun unifiedDiagnosticsEntry(onOpen: () -> Unit): SettingEntry {
     val title = "问题反馈与诊断"
-    val summary = "导出诊断 ZIP、触控诊断或提交问题反馈"
     return SettingEntry(
         id = "problem.diagnostics",
         title = title,
         module = SettingModule.GENERAL,
         group = "工具与诊断",
-        summary = summary,
-        keywords = "日志 报告 反馈 触控 touch probe export diagnostic compatibility",
+        keywords = "日志 报告 反馈 导出 ZIP export diagnostic compatibility",
         icon = MiuixIcons.Symbol.Report.toImageVector(),
         open = onOpen,
         content = { enabled ->
             top.yukonga.miuix.kmp.preference.ArrowPreference(
                 title = title,
-                summary = summary,
                 enabled = enabled,
                 onClick = onOpen,
             )

@@ -131,7 +131,6 @@ internal fun ProblemDiagnosticsPage(
     context: Context,
     monitor: ActivationMonitorState,
     onBack: () -> Unit,
-    onOpenTouchDiagnostics: () -> Unit,
 ) {
     var pendingPickerToken by rememberSaveable { mutableStateOf<Long?>(null) }
     var generatedFile by rememberSaveable { mutableStateOf<File?>(null) }
@@ -261,16 +260,6 @@ internal fun ProblemDiagnosticsPage(
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     )
                 }
-            }
-        }
-        item("problem-diagnostics-touch") {
-            SmallTitle("专项检查")
-            AppCard(Modifier.nextCard()) {
-                SettingsNavigationPreference(
-                    title = "触控诊断",
-                    icon = MiuixIcons.Symbol.Report.toImageVector(),
-                    onClick = onOpenTouchDiagnostics,
-                )
             }
         }
         item("problem-diagnostics-full-mode") {

@@ -1,6 +1,4 @@
-package com.leaf.hyperdragshare.codex.touchprobe;
-
-import com.leaf.hyperdragshare.codex.BuildConfig;
+package com.leaf.hyperdragshare.codex;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -18,14 +16,6 @@ public final class ExportFileNames {
 
     static String runtimeLog(String timestamp) {
         return "MMGG-" + BuildConfig.VERSION_NAME + "-runtime-log-" + timestamp + ".log";
-    }
-
-    static String touchReport(String extension, String model, String timestamp) {
-        String modelPart = model == null || model.isBlank()
-                ? ""
-                : "-" + model.replaceAll("[^A-Za-z0-9._-]+", "-");
-        return "MMGG-" + BuildConfig.VERSION_NAME + "-touch-report"
-                + modelPart + "-" + timestamp + "." + extension;
     }
 
     static String timestampNow() {

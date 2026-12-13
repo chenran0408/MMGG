@@ -80,21 +80,8 @@ final class ScopeRestart {
         return commands;
     }
 
-    static String systemUiRestartCommand() {
-        return "killall com.android.systemui && { sidebar_pid=$(pidof com.miui.securitycenter:ui); "
-                + "if [ -n \"$sidebar_pid\" ]; then kill $sidebar_pid; fi; }";
-    }
-
-    static void restartSystemUi() throws IOException {
-        runRoot(systemUiRestartCommand(), "重启系统界面");
-    }
-
     static void restartAndroidRuntime() throws IOException {
         runRoot("setprop ctl.restart zygote", "软重启 Android");
-    }
-
-    static void restartDevice() throws IOException {
-        runRoot("reboot", "整机重启");
     }
 
     static void reloadTrustService() throws IOException {

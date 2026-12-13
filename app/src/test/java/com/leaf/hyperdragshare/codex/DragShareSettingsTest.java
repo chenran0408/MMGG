@@ -24,6 +24,35 @@ import java.util.Set;
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest = Config.NONE)
 public final class DragShareSettingsTest {
+    @Test public void independentPressSwitchesRoundTripAndDefaultOnForLegacySettings() {
+        Context context = RuntimeEnvironment.getApplication();
+        DragShareSettings previous = DragShareSettings.readLocal(context);
+        try {
+            context.getSharedPreferences("drag_share_settings", Context.MODE_PRIVATE).edit()
+                    .remove("single_finger_drag_enabled").remove("two_finger_bigbang_enabled").commit();
+            for (DragShareSettings legacy : Arrays.asList(DragShareSettings.defaults(),
+                    DragShareSettings.readLocal(context), DragShareSettings.fromBundle(new Bundle()))) {
+                assertTrue(legacy.singleFingerDragEnabled);
+                assertTrue(legacy.twoFingerBigBangEnabled);
+            }
+            for (boolean single : new boolean[]{true, false}) {
+                for (boolean dual : new boolean[]{true, false}) {
+                    DragShareSettings settings = previous.toBuilder().setSingleFingerDragEnabled(single)
+                            .setTwoFingerBigBangEnabled(dual).build();
+                    settings.saveLocal(context);
+                    Bundle bundle = DragShareSettings.readLocal(context).toBuilder().build().toBundle();
+                    assertEquals(single, bundle.getBoolean("single_finger_drag_enabled", !single));
+                    assertEquals(dual, bundle.getBoolean("two_finger_bigbang_enabled", !dual));
+                    DragShareSettings host = DragShareSettings.fromBundle(bundle);
+                    assertEquals(single, host.singleFingerDragEnabled);
+                    assertEquals(dual, host.twoFingerBigBangEnabled);
+                }
+            }
+        } finally {
+            previous.saveLocal(context);
+        }
+    }
+
     @Test public void islandDefaultsOnAndExplicitOffSurvivesEverySettingsPath() {
         Context context = RuntimeEnvironment.getApplication();
         DragShareSettings previous = DragShareSettings.readLocal(context);

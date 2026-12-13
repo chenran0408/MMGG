@@ -269,7 +269,9 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         DragShareSettings previous = settings;
         settings = updated;
         boolean pressConfigurationChanged =
-                previous.twoFingerLongPressTimeoutMillis != updated.twoFingerLongPressTimeoutMillis
+                previous.singleFingerDragEnabled != updated.singleFingerDragEnabled
+                || previous.twoFingerBigBangEnabled != updated.twoFingerBigBangEnabled
+                || previous.twoFingerLongPressTimeoutMillis != updated.twoFingerLongPressTimeoutMillis
                 || previous.disableSingleFingerInLandscape != updated.disableSingleFingerInLandscape;
         boolean capturePolicyChanged = previous.pauseAutomaticInGames != updated.pauseAutomaticInGames
                 || !previous.manualGamePackages.equals(updated.manualGamePackages)
@@ -305,14 +307,13 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         latestY = y;
         if (action == MotionEvent.ACTION_DOWN) {
             cancelGesture();
+            if (!settings.singleFingerDragEnabled && !settings.twoFingerBigBangEnabled) return;
             downTime = time;
             inputReceivedElapsedRealtime = SystemClock.elapsedRealtime();
             logTiming("root_down", downTime,
                     "eventLagMs=" + Math.max(0L, SystemClock.uptimeMillis() - time));
             releaseMode = PressReleaseMode.Mode.NONE;
             released = false;
-            // Combined triggers: a lone press is always a single-finger drag
-            // candidate; a second finger may still upgrade it before confirmation.
             twoFingerModeForGesture = false;
             detector.start(x, y, time, settings.resolvePressConfirmationTimeoutMillis());
             pointerDown = true;
@@ -396,7 +397,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         boolean initialTwoFingerDown = pointerCount == 2 && action == MotionEvent.ACTION_DOWN
                 && !pointerDown && !detector.isActive();
         if (initialTwoFingerDown) {
-            if (!canStartInitialTwoFingerCandidate(controller,
+            if (!settings.twoFingerBigBangEnabled || !canStartInitialTwoFingerCandidate(controller,
                     x, y, secondX, secondY)) {
                 return false;
             }
@@ -421,6 +422,10 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
             return true;
         }
         if (pointerCount == 2 && action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (!settings.twoFingerBigBangEnabled) {
+                if (detector.isActive() && !detector.isFired()) cancelGesture();
+                return false;
+            }
             if (twoFingerModeForGesture
                     || !canStartTwoFingerCandidate(controller, detector, eventTime,
                     x, y, secondX, secondY, singleFingerSuppressed())) return false;
@@ -973,7 +978,9 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
     }
 
     private boolean singleFingerSuppressed() {
-        return !twoFingerModeForGesture && settings.disableSingleFingerInLandscape
+        if (twoFingerModeForGesture) return false;
+        if (!settings.singleFingerDragEnabled) return true;
+        return settings.disableSingleFingerInLandscape
                 && context.getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     }

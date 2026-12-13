@@ -151,6 +151,8 @@ public final class DragShareSettings {
             "accessibility_long_press_timeout_millis";
     private static final String KEY_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS =
             "two_finger_long_press_timeout_millis";
+    private static final String KEY_SINGLE_FINGER_DRAG_ENABLED = "single_finger_drag_enabled";
+    private static final String KEY_TWO_FINGER_BIGBANG_ENABLED = "two_finger_bigbang_enabled";
     private static final String KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE =
             "disable_single_finger_in_landscape";
     private static final String KEY_ACCESSIBILITY_RECOGNITION_SENSITIVITY_PERCENT =
@@ -184,6 +186,8 @@ public final class DragShareSettings {
     public final Set<String> accessibilityBlacklistedPackages;
     public final int accessibilityLongPressTimeoutMillis;
     public final int twoFingerLongPressTimeoutMillis;
+    public final boolean singleFingerDragEnabled;
+    public final boolean twoFingerBigBangEnabled;
     public final boolean disableSingleFingerInLandscape;
     public final int accessibilityRecognitionSensitivityPercent;
     public final int logLevel;
@@ -654,7 +658,7 @@ public final class DragShareSettings {
             Set<String> manualGamePackages) {
         this(colorMode, uiStyle, edgeTriggerDp, scrollSpeedDpPerSecond, blockBackgroundScroll, textSharingEnabled, imageSharingEnabled, simpleMenuPosition, simpleMenuOpacityPercent, simpleMenuCornerRadiusDp, simpleMenuEdgeDistanceDp, iconOpacityPercent, closeMenuWhenPointerLeaves, hiddenTargetKeys, targetOrder, contentCaptureMode, accessibilityLandscapeRecognitionEnabled, accessibilityBlacklistedPackages, accessibilityLongPressTimeoutMillis, accessibilityRecognitionSensitivityPercent, modernBlurRadiusDp, modernGlassOpacityPercent, logLevel, logDestination, pauseAutomaticInGames, manualGamePackages,
                 DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
-                DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE, true, true);
+                true, true, DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE, true, true);
     }
 
     public DragShareSettings(
@@ -685,6 +689,8 @@ public final class DragShareSettings {
             boolean pauseAutomaticInGames,
             Set<String> manualGamePackages,
             int twoFingerLongPressTimeoutMillis,
+            boolean singleFingerDragEnabled,
+            boolean twoFingerBigBangEnabled,
             boolean disableSingleFingerInLandscape,
             boolean modernNativeGlassEnabled,
             boolean stashIslandEnabled) {
@@ -754,6 +760,8 @@ public final class DragShareSettings {
         this.twoFingerLongPressTimeoutMillis = clamp(twoFingerLongPressTimeoutMillis,
                 MIN_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
                 MAX_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS);
+        this.singleFingerDragEnabled = singleFingerDragEnabled;
+        this.twoFingerBigBangEnabled = twoFingerBigBangEnabled;
         this.disableSingleFingerInLandscape = disableSingleFingerInLandscape;
     }
 
@@ -797,6 +805,8 @@ public final class DragShareSettings {
         private Set<String> accessibilityBlacklistedPackages;
         private int accessibilityLongPressTimeoutMillis;
         private int twoFingerLongPressTimeoutMillis;
+        private boolean singleFingerDragEnabled;
+        private boolean twoFingerBigBangEnabled;
         private boolean disableSingleFingerInLandscape;
         private int accessibilityRecognitionSensitivityPercent;
         private int logLevel;
@@ -830,6 +840,8 @@ public final class DragShareSettings {
             accessibilityBlacklistedPackages = copySet(source.accessibilityBlacklistedPackages);
             accessibilityLongPressTimeoutMillis = source.accessibilityLongPressTimeoutMillis;
             twoFingerLongPressTimeoutMillis = source.twoFingerLongPressTimeoutMillis;
+            singleFingerDragEnabled = source.singleFingerDragEnabled;
+            twoFingerBigBangEnabled = source.twoFingerBigBangEnabled;
             disableSingleFingerInLandscape = source.disableSingleFingerInLandscape;
             accessibilityRecognitionSensitivityPercent =
                     source.accessibilityRecognitionSensitivityPercent;
@@ -967,6 +979,16 @@ public final class DragShareSettings {
             return this;
         }
 
+        public Builder setSingleFingerDragEnabled(boolean value) {
+            singleFingerDragEnabled = value;
+            return this;
+        }
+
+        public Builder setTwoFingerBigBangEnabled(boolean value) {
+            twoFingerBigBangEnabled = value;
+            return this;
+        }
+
         public Builder setDisableSingleFingerInLandscape(boolean value) {
             disableSingleFingerInLandscape = value;
             return this;
@@ -1026,6 +1048,7 @@ public final class DragShareSettings {
                     pauseAutomaticInGames,
                     manualGamePackages,
                     twoFingerLongPressTimeoutMillis,
+                    singleFingerDragEnabled, twoFingerBigBangEnabled,
                     disableSingleFingerInLandscape, modernNativeGlassEnabled, stashIslandEnabled);
         }
     }
@@ -1131,6 +1154,8 @@ public final class DragShareSettings {
                 preferences.getStringSet(KEY_MANUAL_GAME_PACKAGES, Collections.emptySet()),
                 preferences.getInt(KEY_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
                         DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS),
+                preferences.getBoolean(KEY_SINGLE_FINGER_DRAG_ENABLED, true),
+                preferences.getBoolean(KEY_TWO_FINGER_BIGBANG_ENABLED, true),
                 preferences.getBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                         DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE),
                 preferences.getBoolean(KEY_MODERN_NATIVE_GLASS, true),
@@ -1197,6 +1222,8 @@ public final class DragShareSettings {
                 .putStringSet(KEY_MANUAL_GAME_PACKAGES, new LinkedHashSet<>(manualGamePackages))
                 .putInt(KEY_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
                         twoFingerLongPressTimeoutMillis)
+                .putBoolean(KEY_SINGLE_FINGER_DRAG_ENABLED, singleFingerDragEnabled)
+                .putBoolean(KEY_TWO_FINGER_BIGBANG_ENABLED, twoFingerBigBangEnabled)
                 .putBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                         disableSingleFingerInLandscape)
                 .apply();
@@ -1271,6 +1298,8 @@ public final class DragShareSettings {
         result.putStringArrayList(KEY_MANUAL_GAME_PACKAGES, new ArrayList<>(manualGamePackages));
         result.putInt(KEY_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
                 twoFingerLongPressTimeoutMillis);
+        result.putBoolean(KEY_SINGLE_FINGER_DRAG_ENABLED, singleFingerDragEnabled);
+        result.putBoolean(KEY_TWO_FINGER_BIGBANG_ENABLED, twoFingerBigBangEnabled);
         result.putBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                 disableSingleFingerInLandscape);
         return result;
@@ -1355,6 +1384,8 @@ public final class DragShareSettings {
                         : Collections.emptySet(),
                 bundle.getInt(KEY_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS,
                         DEFAULT_TWO_FINGER_LONG_PRESS_TIMEOUT_MILLIS),
+                bundle.getBoolean(KEY_SINGLE_FINGER_DRAG_ENABLED, true),
+                bundle.getBoolean(KEY_TWO_FINGER_BIGBANG_ENABLED, true),
                 bundle.getBoolean(KEY_DISABLE_SINGLE_FINGER_IN_LANDSCAPE,
                         DEFAULT_DISABLE_SINGLE_FINGER_IN_LANDSCAPE),
                 bundle.getBoolean(KEY_MODERN_NATIVE_GLASS, true),

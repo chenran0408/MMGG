@@ -45,6 +45,64 @@ import java.util.concurrent.TimeUnit;
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest = Config.NONE)
 public final class TwoFingerPressTest {
+    @Test public void pressSwitchesGateSingleAndBothTwoFingerEntryPaths() throws Exception {
+        for (boolean single : new boolean[]{true, false}) {
+            for (boolean dual : new boolean[]{true, false}) {
+                checkPressSwitches(single, dual);
+            }
+        }
+    }
+
+    private void checkPressSwitches(boolean single, boolean dual) throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        BigBangProvider provider = new BigBangProvider(context);
+        ShadowContentResolver.registerProviderInternal(ImageStagingClient.AUTHORITY, provider);
+        DragShareController controller = new DragShareController(context, OverlayWindowPolicy.portal());
+        Bundle settings = DragShareSettings.defaults().toBundle();
+        settings.putBoolean("single_finger_drag_enabled", single);
+        settings.putBoolean("two_finger_bigbang_enabled", dual);
+        PressCaptureSource source = new PressCaptureSource(context, null, controller,
+                DragShareSettings.fromBundle(settings));
+        try {
+            ((ExecutorService) field(source, "worker").get(source)).submit(() -> {}).get(5, TimeUnit.SECONDS);
+            ShadowLooper.shadowMainLooper().idle();
+            field(source, "nodeSession").set(source, provider.connection);
+            PressTriggerDetector detector = (PressTriggerDetector) field(source, "detector").get(source);
+            long down = SystemClock.uptimeMillis();
+            controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, down, "root");
+            source.onPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, down);
+            ShadowLooper.shadowMainLooper().idle();
+            assertEquals(single || dual, detector.isActive());
+            assertEquals(single, field(source, "scheduledConfirmation").getLong(source) >= 0);
+            if (!single) {
+                ShadowLooper.shadowMainLooper().idleFor(700, TimeUnit.MILLISECONDS);
+                assertFalse(detector.isFired());
+                assertEquals(0L, source.confirmedAt());
+            }
+            long second = SystemClock.uptimeMillis();
+            assertEquals(dual, source.onContactEvent(MotionEvent.ACTION_POINTER_DOWN,
+                    20f, 30f, 40f, 50f, 2, second));
+            if (dual) {
+                assertEquals(second + 600, detector.deadline());
+                ShadowLooper.shadowMainLooper().idleFor(600, TimeUnit.MILLISECONDS);
+                assertTrue(detector.isFired());
+                assertTrue(source.isTwoFingerMode());
+            } else {
+                assertFalse(detector.isActive());
+            }
+            source.onContactEvent(MotionEvent.ACTION_CANCEL, 20f, 30f, 40f, 50f, 0, second + 600);
+            source.onPointerEvent(MotionEvent.ACTION_CANCEL, 20f, 30f, second + 600);
+            controller.acceptPointerEvent(MotionEvent.ACTION_CANCEL, 20f, 30f, SystemClock.uptimeMillis(), "root");
+            controller.acceptPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, SystemClock.uptimeMillis(), "root");
+            assertEquals(dual, source.onContactEvent(MotionEvent.ACTION_DOWN,
+                    20f, 30f, 40f, 50f, 2, SystemClock.uptimeMillis()));
+        } finally {
+            source.stop();
+            controller.destroy();
+            ShadowLooper.shadowMainLooper().idle();
+        }
+    }
+
     @Test public void emptyEarlyRootResultKeepsSingleFingerEligibleForPortalText() throws Exception {
         checkEmptyRootThenPortal(false, false, true);
     }
@@ -290,13 +348,26 @@ public final class TwoFingerPressTest {
 
     private void checkLandscapePress(boolean disableSingleFinger, long secondFingerDelay)
             throws Exception {
+        checkPortalPress(DragShareSettings.defaults().toBuilder()
+                .setDisableSingleFingerInLandscape(disableSingleFinger).build(),
+                !disableSingleFinger, secondFingerDelay);
+    }
+
+    @Test public void singleOnlyShowsPreviewAndDualOnlyWaitsForSecondFinger() throws Exception {
+        checkPortalPress(DragShareSettings.defaults().toBuilder()
+                .setTwoFingerBigBangEnabled(false).build(), true, -1L);
+        DragShareSettings dualOnly = DragShareSettings.defaults().toBuilder()
+                .setSingleFingerDragEnabled(false).build();
+        checkPortalPress(dualOnly, false, -1L);
+        checkPortalPress(dualOnly, false, 900L);
+    }
+
+    private void checkPortalPress(DragShareSettings settings, boolean expectPreview, long secondFingerDelay)
+            throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         clearPortalSettings(context);
         BigBangProvider provider = new BigBangProvider(context);
         ShadowContentResolver.registerProviderInternal(ImageStagingClient.AUTHORITY, provider);
-        Bundle stored = new Bundle();
-        if (!disableSingleFinger) stored.putBoolean("disable_single_finger_in_landscape", false);
-        DragShareSettings settings = DragShareSettings.fromBundle(stored);
         DragShareController controller = new DragShareController(context, OverlayWindowPolicy.portal());
         RootTouchSource input = new RootTouchSource(context,
                 (action, x, y, time, major, minor, width) -> { }, (ready, reason) -> { });
@@ -317,7 +388,7 @@ public final class TwoFingerPressTest {
             ui.post(() -> {
                 source.onPointerEvent(MotionEvent.ACTION_DOWN, 20f, 30f, downTime);
                 assertTrue("Portal callback must be consumed by the live press, without fallback",
-                        source.acceptPortalContent(CapturedContent.text("landscape text", "test.source", null)));
+                        source.acceptPortalContent(CapturedContent.text("portal text", "test.source", null)));
             });
             ShadowLooper.shadowMainLooper().idle();
 
@@ -325,12 +396,12 @@ public final class TwoFingerPressTest {
                 ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(secondFingerDelay));
                 ShadowLooper.shadowMainLooper().idle();
                 assertFalse(controller.hasPendingImagePreview());
-                ui.post(() -> assertTrue("Second finger must remain eligible in landscape",
+                ui.post(() -> assertTrue("Second finger must remain eligible",
                         source.onContactEvent(MotionEvent.ACTION_POINTER_DOWN,
                                 20f, 30f, 40f, 50f, 2, downTime + secondFingerDelay)));
                 ShadowLooper.shadowMainLooper().idle();
                 ui.post(() -> assertTrue(source.acceptPortalContent(
-                        CapturedContent.text("landscape text", "test.source", null))));
+                        CapturedContent.text("portal text", "test.source", null))));
                 ShadowLooper.shadowMainLooper().idle();
                 ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(599));
                 ShadowLooper.shadowMainLooper().idle();
@@ -348,9 +419,9 @@ public final class TwoFingerPressTest {
                 assertFalse(provider.bigBangRequest.getBoolean("drag_preview"));
                 assertEquals(1, provider.bigBangOpenCount);
             } else {
-                assertEquals(!disableSingleFinger, detector.isFired());
+                assertEquals(expectPreview, detector.isFired());
                 drainRecordingCheck(source);
-                assertEquals(!disableSingleFinger, controller.hasPendingImagePreview());
+                assertEquals(expectPreview, controller.hasPendingImagePreview());
                 assertNull(provider.bigBangRequest);
                 ui.post(() -> source.onPointerEvent(MotionEvent.ACTION_UP, 20f, 30f,
                         SystemClock.uptimeMillis()));

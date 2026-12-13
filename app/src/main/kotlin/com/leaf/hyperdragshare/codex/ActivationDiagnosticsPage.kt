@@ -7,7 +7,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.hyperglass.ui.theme.LocalHyperTheme
 import com.hyperglass.ui.util.PageScaffold
 import com.hyperglass.ui.util.AppCard
-import com.hyperglass.ui.util.firstCard
 import com.hyperglass.ui.util.nextCard
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,27 +17,10 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.icon.symbol.Report
-
-@Composable
-internal fun ActivationStatusCard(
-    monitor: ActivationMonitorState,
-    onOpenDiagnostics: () -> Unit,
-) {
-    val snapshot = monitor.snapshot
-    val presentation = activationPresentation(snapshot, monitor.checking, monitor.portalInstalled, monitor.aicrInstalled)
-    AppCard(Modifier.firstCard()) {
-        SettingsNavigationPreference(
-            title = presentation.homeTitle,
-            summary = presentation.homeSummary,
-            icon = if (presentation.overallState == ActivationState.NORMAL) MiuixIcons.Symbol.Ok.toImageVector() else MiuixIcons.Symbol.Info.toImageVector(),
-            onClick = onOpenDiagnostics,
-        )
-    }
-}
 
 internal fun diagnosticImpact(snapshot: ActivationSnapshot?, status: ActivationPresentation): String? {
     if (snapshot == null || status.overallState == ActivationState.CHECKING) return null
@@ -71,7 +53,6 @@ internal fun ActivationDiagnosticsPage(
     val presentation = activationPresentation(snapshot, monitor.checking, monitor.portalInstalled, monitor.aicrInstalled)
     val missingPermissions = presentation.missingPermissions
     val missingSoftware = presentation.missingSoftware
-    val portalNeedsReload = presentation.portalNeedsReload
     var runtimeAction by rememberSaveable { mutableStateOf<RuntimeAction?>(null) }
     PageScaffold(
         title = "运行诊断",
@@ -113,14 +94,19 @@ internal fun ActivationDiagnosticsPage(
             }
         }
         item("diagnostics-reload") {
-            val pending = presentation.pendingPortalSummary
-            if (pending != null) {
-                SimpleDiagnosticSection("传送门更改待生效", listOf(RuntimeAction.Android.title to pending)) {
-                    runtimeAction = RuntimeAction.Android
-                }
-            } else if (portalNeedsReload && missingSoftware.none { it.first == "小米传送门" }) {
-                SimpleDiagnosticSection("传送门待检查", listOf(RuntimeAction.ReloadApps.title to
-                    "确认 LSPosed 作用域和 Root 授权后，可尝试重载")) { runtimeAction = RuntimeAction.ReloadApps }
+            SmallTitle("重载与重启")
+            AppCard(Modifier.nextCard()) {
+                SettingsNavigationPreference(
+                    title = RuntimeAction.ReloadApps.title,
+                    summary = "根据传送门和复制直达开关重载传送门或 AI 引擎",
+                    icon = MiuixIcons.Symbol.Refresh.toImageVector(),
+                    onClick = { runtimeAction = RuntimeAction.ReloadApps },
+                )
+                SettingsNavigationPreference(
+                    title = RuntimeAction.Android.title,
+                    icon = MiuixIcons.Symbol.Update.toImageVector(),
+                    onClick = { runtimeAction = RuntimeAction.Android },
+                )
             }
         }
         item("diagnostics-root") {
@@ -131,7 +117,6 @@ internal fun ActivationDiagnosticsPage(
             AppCard(Modifier.nextCard()) {
                 SettingsNavigationPreference(
                     title = "问题反馈与诊断",
-                    summary = "导出诊断 ZIP、运行触控专项检查或提交问题",
                     icon = MiuixIcons.Symbol.Report.toImageVector(),
                     onClick = onOpenProblemDiagnostics,
                 )

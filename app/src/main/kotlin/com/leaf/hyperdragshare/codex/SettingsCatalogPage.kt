@@ -101,8 +101,16 @@ internal fun SettingsHomePage(
                 ) {}
             }
             if (searching) {
+                val showDiagnostics = matchesRuntimeDiagnostics(query)
+                val count = results.size + if (showDiagnostics) 1 else 0
                 item("search-count") {
-                    SmallTitle(if (results.isEmpty()) "没有找到相关设置" else "找到 ${results.size} 项设置")
+                    SmallTitle(if (count == 0) "没有找到相关设置" else "找到 $count 项设置")
+                }
+                if (showDiagnostics) item("runtime.diagnostics") {
+                    AppCard(Modifier.nextCard()) {
+                        SettingsNavigationPreference("运行诊断", "首页 › 运行状态", MiuixIcons.Symbol.HomeScreen.toImageVector(),
+                            onClick = { focus.clearFocus(); onOpenDiagnostics() })
+                    }
                 }
                 items(results, key = { it.id }) { entry ->
                     AppCard(Modifier.nextCard()) {
@@ -138,12 +146,10 @@ internal fun SettingsHomePage(
                 item("quick") {
                     AppCard(Modifier.nextCard()) {
                         val stash = directory.first { it.id == "stash.open" }
-                        SettingsNavigationPreference("打开中转站", stash.prerequisite ?: stash.summary,
+                        SettingsNavigationPreference("打开中转站", stash.prerequisite,
                             stash.icon, enabled = stash.enabled, onClick = requireNotNull(stash.open))
-                        SettingsNavigationPreference("功能管理", "传送门、手势、小窗与复制直达",
+                        SettingsNavigationPreference("功能管理", null,
                             SettingModule.GESTURES.icon, onClick = { navigateTo(1) })
-                        val landscape = directory.first { it.id == "drag.disableSingleFingerInLandscape" }
-                        landscape.content(landscape.enabled)
                     }
                 }
             } else if (tab == CatalogTab.FEATURES) {
@@ -363,7 +369,7 @@ private fun GestureSettingsModulePage(
         val allEntries = entriesForGestureCategory(entries, category)
         val categoryEntries = visibleGestureEntries(allEntries, focusId)
         var collapsedGroups by rememberSaveable(category.id) {
-            mutableStateOf(if (category.id == "appearance") listOf("高级设置", "布局动效") else emptyList())
+            mutableStateOf(emptyList<String>())
         }
         stateHolder.SaveableStateProvider(category.id) {
             val listState = rememberSettingsListState(scrollPositions, gestureCategoryListKey(category.id))
