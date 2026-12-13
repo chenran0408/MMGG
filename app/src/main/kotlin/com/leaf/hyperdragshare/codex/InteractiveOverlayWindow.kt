@@ -30,18 +30,15 @@ internal class InteractiveOverlayWindow(
     policy: OverlayWindowPolicy,
     private val onDismissed: () -> Unit,
     private val onFailure: (RuntimeException) -> Unit,
-    private val embeddedHost: StashSurfaceHost? = null,
     content: @Composable () -> Unit,
 ) : ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
     private val dialog = ComponentDialog(context, android.R.style.Theme_Translucent_NoTitleBar)
-    internal val composeView = ComposeView(embeddedHost?.context ?: dialog.context)
+    internal val composeView = ComposeView(dialog.context)
     internal val window: Window = requireNotNull(dialog.window)
     private var disposed = false
     private var dragWindowAttributes: WindowManager.LayoutParams? = null
     private var onDragFinished: ((Boolean) -> Unit)? = null
-    private var dismissAfterDrag = false
-    private val dragView get() = if (embeddedHost == null) window.decorView else composeView
     private val touchRegionId = OverlayTouchRegions.newWindowId()
     private var observedView: View? = null
     private var observedTree: android.view.ViewTreeObserver? = null
@@ -66,29 +63,24 @@ internal class InteractiveOverlayWindow(
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setCanceledOnTouchOutside(false)
         composeView.setViewTreeViewModelStoreOwner(this)
-        embeddedHost?.prepare(composeView)
         composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         composeView.setContent(content)
-        if (embeddedHost == null) {
-            dialog.setContentView(composeView)
-            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            window.setWindowAnimations(0)
-            window.attributes = window.attributes.apply {
-                type = policy.windowType
-                width = ViewGroup.LayoutParams.MATCH_PARENT
-                height = ViewGroup.LayoutParams.MATCH_PARENT
-                gravity = Gravity.TOP or Gravity.START
-                flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            }
+        dialog.setContentView(composeView)
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.setWindowAnimations(0)
+        window.attributes = window.attributes.apply {
+            type = policy.windowType
+            width = ViewGroup.LayoutParams.MATCH_PARENT
+            height = ViewGroup.LayoutParams.MATCH_PARENT
+            gravity = Gravity.TOP or Gravity.START
+            flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         dialog.setOnDismissListener { dispose() }
-        embeddedHost?.dismiss = ::dismiss
     }
 
     fun show(pressConfirmedAt: Long = 0L): Boolean {
         check(!disposed) { "Create a new interactive window after dismissal" }
-        if (embeddedHost != null) return embeddedHost.show(composeView)
         return try {
             val decor = window.decorView
             observedView = decor
@@ -147,14 +139,6 @@ internal class InteractiveOverlayWindow(
     }
 
     fun dismiss() {
-        if (embeddedHost != null && isDragHandoffActive) {
-            dismissAfterDrag = true
-            return
-        }
-        if (embeddedHost != null) {
-            dispose()
-            return
-        }
         dialog.dismiss()
         dispose()
     }
@@ -170,55 +154,44 @@ internal class InteractiveOverlayWindow(
         onStarted: (() -> Unit)? = null,
         onFinished: ((Boolean) -> Unit)? = null,
         stashSession: String? = null,
-        onDragPosition: ((Float) -> Unit)? = null,
     ) {
         check(!disposed && dragWindowAttributes == null)
-        val original = if (embeddedHost == null) WindowManager.LayoutParams().also {
+        val original = WindowManager.LayoutParams().also {
             it.copyFrom(window.attributes)
-        } else null
-        dragWindowAttributes = original ?: WindowManager.LayoutParams()
+        }
+        dragWindowAttributes = original
         onDragFinished = onFinished
         var observingOwnDrag = false
-        val location = IntArray(2)
         // Observe on the source root without consuming the child drag target.
-        dragView.setOnDragListener { view, event ->
+        window.decorView.setOnDragListener { _, event ->
             when (event.action) {
                 DragEvent.ACTION_DRAG_STARTED -> {
                     if (stashSession != null
                         && !StashDragContract.matches(stashSession, event.clipDescription)) return@setOnDragListener false
                     observingOwnDrag = true
-                    if (original != null && onDragPosition == null) {
-                        window.attributes = WindowManager.LayoutParams().also {
-                            it.copyFrom(original)
-                            if (onStarted == null) it.alpha = 0f
-                            it.flags = it.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        }
-                        publishTouchRegion()
+                    window.attributes = WindowManager.LayoutParams().also {
+                        it.copyFrom(original)
+                        if (onStarted == null) it.alpha = 0f
+                        it.flags = it.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     }
+                    publishTouchRegion()
                     onStarted?.invoke()
                     true
-                }
-                DragEvent.ACTION_DRAG_ENTERED, DragEvent.ACTION_DRAG_LOCATION -> {
-                    if (observingOwnDrag && onDragPosition != null && (event.x != 0f || event.y != 0f)) {
-                        view.getLocationOnScreen(location)
-                        onDragPosition(location[0] + event.x)
-                    }
-                    observingOwnDrag
                 }
                 DragEvent.ACTION_DRAG_ENDED -> {
                     if (!observingOwnDrag) return@setOnDragListener false
                     DragShareLog.i("DragShare/InteractiveWindow", "content drag ended accepted=${event.result}")
-                    dragView.setOnDragListener(null)
+                    window.decorView.setOnDragListener(null)
                     dragWindowAttributes = null
                     val finished = onDragFinished
                     onDragFinished = null
                     if (!disposed) {
                         // A successful drop hands focus to the target; restoring the source first closes its editor.
-                        if (!event.result && original != null) window.attributes = original
-                        if (original != null) publishTouchRegion()
+                        if (!event.result) window.attributes = original
+                        publishTouchRegion()
                         finished?.invoke(event.result)
-                        if (dismissAfterDrag || !isCurrent()) dismiss()
+                        if (!isCurrent()) dismiss()
                         else if (event.result) onDropped()
                     }
                     true
@@ -231,17 +204,14 @@ internal class InteractiveOverlayWindow(
     }
 
     fun cancelTextDragObservation() {
-        if (dragWindowAttributes == null) return
-        val original = if (embeddedHost == null) dragWindowAttributes else null
-        dragView.setOnDragListener(null)
+        val original = dragWindowAttributes ?: return
+        window.decorView.setOnDragListener(null)
         dragWindowAttributes = null
         val finished = onDragFinished
         onDragFinished = null
         if (!disposed) {
-            if (original != null) {
-                window.attributes = original
-                publishTouchRegion()
-            }
+            window.attributes = original
+            publishTouchRegion()
             finished?.invoke(false)
         }
     }
@@ -266,13 +236,12 @@ internal class InteractiveOverlayWindow(
         pressConfirmedObserver = null
         pressConfirmedDrawListener = null
         pressConfirmedPostedCallback = null
-        if (embeddedHost == null) OverlayTouchRegions.update(dialog.context, touchRegionId, null)
-        dragView.setOnDragListener(null)
+        OverlayTouchRegions.update(dialog.context, touchRegionId, null)
+        window.decorView.setOnDragListener(null)
         dragWindowAttributes = null
         onDragFinished = null
         composeView.disposeComposition()
         viewModelStore.clear()
-        embeddedHost?.release()
         onDismissed()
     }
 
@@ -320,7 +289,7 @@ internal class InteractiveOverlayWindow(
     }
 
     private fun publishTouchRegion() {
-        if (disposed || embeddedHost != null) return
+        if (disposed) return
         val decor = window.decorView
         val flags = window.attributes.flags
         if (!dialog.isShowing || !decor.isShown

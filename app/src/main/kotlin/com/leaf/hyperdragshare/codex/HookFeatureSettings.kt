@@ -83,15 +83,12 @@ internal fun hookFeatureSettingEntries(
         }
     }
     fun entry(module: SettingModule, group: String, key: String, checked: Boolean?): SettingEntry {
-        val sidebar = key == HookFeatureFlags.STASH_SIDEBAR
-        val title = if (sidebar) "嵌入手机管家侧栏" else "启用${module.title}"
+        val title = "启用${module.title}"
         val retry = result?.isFailure == true
         val summary = when {
             service == null -> "LSPosed 服务未连接"
             retry -> "读取失败，点击重新读取"
             checked == null -> "正在读取开关状态…"
-            sidebar && flags?.portal == false -> "请先开启传送门总开关"
-            sidebar -> "重载手机管家或软重启后生效"
             module in pending -> "已保存，待软重启生效"
             else -> "修改后需软重启 Android"
         }
@@ -99,7 +96,7 @@ internal fun hookFeatureSettingEntries(
             id = if (module == SettingModule.GESTURES)
                 com.leaf.hyperdragshare.gestures.config.ConfigContract.KEY_ENABLED else "feature.$key",
             title = title, module = module, group = group, summary = summary,
-            enabled = retry || (preferences != null && !saving && (!sidebar || flags?.portal == true)),
+            enabled = retry || (preferences != null && !saving),
         ) { enabled ->
             if (retry) ArrowPreference(title = title, summary = summary, onClick = { attempt++ })
             else if (checked == null) BasicComponent(title = title, summary = summary)
@@ -112,8 +109,7 @@ internal fun hookFeatureSettingEntries(
                     scope.launch {
                         val saved = withContext(Dispatchers.IO) {
                             runCatching {
-                                val committed = if (sidebar) prefs.edit().putBoolean(key, value).commit()
-                                    else HookFeatureChanges.save(prefs, key, checked, value, current.runtime)
+                                val committed = HookFeatureChanges.save(prefs, key, checked, value, current.runtime)
                                 if (committed)
                                     readSwitchState(prefs, current.runtime, legacyGesturesEnabled)
                                 else null
@@ -147,7 +143,6 @@ internal fun hookFeatureSettingEntries(
             ArrowPreference(title = applyTitle, enabled = enabled, onClick = onApply)
         }
     }
-    val sidebar = entry(SettingModule.PORTAL, "中转站与分词", HookFeatureFlags.STASH_SIDEBAR, flags?.stashSidebar)
-    return HookFeatureSettings(featureEntries + applyEntries + sidebar, flags,
+    return HookFeatureSettings(featureEntries + applyEntries, flags,
         SettingModule.PORTAL in pending, SettingModule.GESTURES in pending)
 }

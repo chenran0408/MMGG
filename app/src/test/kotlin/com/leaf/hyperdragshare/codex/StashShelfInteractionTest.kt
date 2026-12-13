@@ -268,16 +268,6 @@ class StashShelfInteractionTest {
         }
     }
 
-    @Test fun rejectedEmbeddedDropExplainsThatTheStashItemWasKept() = withShelf { shelf ->
-        val overlay = field(shelf, "overlay") as InteractiveOverlayWindow
-
-        call(shelf, "finishEmbeddedDrag", false)
-
-        assertFalse(field(overlay, "disposed") as Boolean)
-        assertEquals("目标应用未确认接收，内容仍保留在中转站",
-            ShadowToast.getTextOfLatestToast().toString())
-    }
-
     @Test fun savingContentDoesNotCreateAnInactiveCollapsedOverlay() {
         val active = StashOverlayPanel::class.java.getDeclaredField("active").apply { isAccessible = true }
         active.set(StashOverlayPanel, null)
@@ -303,34 +293,19 @@ class StashShelfInteractionTest {
             (0 until clip.itemCount).map { clip.getItemAt(it).text.toString() })
     }
 
-    @Test fun cancelledExpandedWindowMoveRestoresPositionWithoutSavingANewEdge() {
-        val context = RuntimeEnvironment.getApplication()
-        val preferences = context.getSharedPreferences("stash_window_position", Context.MODE_PRIVATE)
-        preferences.edit().putBoolean("left", true).putFloat("center_y", .4f).commit()
-        withShelf { shelf ->
-            call(shelf, "resize", false)
-            val overlay = field(shelf, "overlay") as InteractiveOverlayWindow
-            val startX = overlay.window.attributes.x
-            val startY = overlay.window.attributes.y
-            fun move(action: Int, x: Float, y: Float) {
-                val event = MotionEvent.obtain(0L, 0L, action, x, y, 0)
-                try { call(shelf, "handleMove", event) } finally { event.recycle() }
-            }
-            move(MotionEvent.ACTION_DOWN, startX + 5f, startY + 5f)
-            move(MotionEvent.ACTION_MOVE, startX + 605f, startY + 105f)
-            assertNotEquals(startX, overlay.window.attributes.x)
-            move(MotionEvent.ACTION_CANCEL, startX + 605f, startY + 105f)
-
-            assertEquals(startX, overlay.window.attributes.x)
-            assertEquals(startY, overlay.window.attributes.y)
-            assertEquals(.4f, field(shelf, "centerY") as Float, 0f)
-            assertTrue(preferences.getBoolean("left", false))
-            assertEquals(.4f, preferences.getFloat("center_y", 0f), 0f)
-            assertNull(field(shelf, "dragLeft"))
-            assertFalse(field(shelf, "moving") as Boolean)
-        }
+    @Test fun topPanelIgnoresLegacyEdgeAndStaysBelowSystemBars() = withShelf { shelf ->
+        val context = field(shelf, "context") as Context
+        val prefs = context.getSharedPreferences("stash_window_position", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("left", true).putFloat("center_y", .8f).apply()
+        call(shelf, "resize")
+        val attrs = (field(shelf, "overlay") as InteractiveOverlayWindow).window.attributes
+        val metrics = context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics
+        val safe = metrics.windowInsets.getInsets(android.view.WindowInsets.Type.systemBars() or
+            android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.mandatorySystemGestures())
+        assertEquals(safe.left + (metrics.bounds.width() - safe.left - safe.right - attrs.width) / 2, attrs.x)
+        assertTrue(attrs.y in safe.top..(safe.top + (9 * context.resources.displayMetrics.density).toInt()))
+        assertEquals(.8f, prefs.getFloat("center_y", 0f), 0f)
     }
-
     @Test fun selectingHundredsOfEntriesReusesGroupsUntilTheEntriesChange() = withShelf { shelf ->
         for (size in listOf(200, 500)) {
             val values = List(size) { entry("id$it", "id$it", 0) }

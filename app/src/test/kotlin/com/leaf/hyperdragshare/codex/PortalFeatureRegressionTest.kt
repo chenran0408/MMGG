@@ -62,14 +62,12 @@ class PortalFeatureRegressionTest {
         }
     }
 
-    @Test fun sidebarDefaultsToPortalAndNeverChangesPortalOrStandaloneAccess() {
+    @Test fun legacySidebarPreferenceDoesNotChangeActiveFeatures() {
         for (portal in listOf(false, true)) {
             prefs.edit().clear().putBoolean(HookFeatureFlags.PORTAL, portal).apply()
-            assertEquals(portal, HookFeatureFlags.read(prefs).stashSidebar)
             for (sidebar in listOf(false, true)) {
-                prefs.edit().putBoolean(HookFeatureFlags.STASH_SIDEBAR, sidebar).apply()
+                prefs.edit().putBoolean("stash_sidebar", sidebar).apply()
                 val flags = HookFeatureFlags.read(prefs)
-                assertEquals(portal && sidebar, flags.embedStash())
                 assertEquals(portal, flags.portal)
                 assertTrue(flags.windowRuntime())
             }

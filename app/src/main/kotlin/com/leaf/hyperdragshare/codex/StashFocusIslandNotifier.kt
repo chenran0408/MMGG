@@ -52,11 +52,31 @@ internal object StashFocusIslandNotifier : SharedPreferences.OnSharedPreferenceC
         if (key == DragShareSettings.KEY_STASH_ISLAND || key == null) refresh()
     }
 
+    enum class Access { APP_BLOCKED, CHANNEL_BLOCKED, READY }
+
+    fun access(context: Context): Access {
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        return when {
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ||
+                !notifications.areNotificationsEnabled() -> Access.APP_BLOCKED
+            notifications.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE -> Access.CHANNEL_BLOCKED
+            else -> Access.READY
+        }
+    }
+
+    fun settingsIntent(context: Context): Intent {
+        val channel = access(context) != Access.APP_BLOCKED &&
+            context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL) != null
+        return Intent(if (channel) android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+            else android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+            if (channel) putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL)
+        }
+    }
+
     fun contentAdded(): Boolean {
         refresh(added = true)
-        return settings.getBoolean(DragShareSettings.KEY_STASH_ISLAND, true) &&
-            app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
-            manager.areNotificationsEnabled()
+        return settings.getBoolean(DragShareSettings.KEY_STASH_ISLAND, true) && access(app) == Access.READY
     }
 
     fun dismiss() {
@@ -117,19 +137,15 @@ internal object StashFocusIslandNotifier : SharedPreferences.OnSharedPreferenceC
                 Icon.createWithResource(app, android.R.drawable.ic_menu_delete), "清空", clear).build())
         }
         val rows = snapshot.recent().map { entry ->
-            RemoteViews(app.packageName, R.layout.stash_focus_row).apply {
-                if (entry.kind == StashStore.KIND_IMAGE) {
-                    setTextViewText(R.id.stash_summary, if (entry.nodeThumbnail) "缩略图" else "图片")
-                    try {
-                        val bitmap = decodeDragThumbnail(store.openImage(entry.id), edgeLimit = 96)
-                        setImageViewBitmap(R.id.stash_thumbnail, bitmap)
-                        setViewVisibility(R.id.stash_thumbnail, View.VISIBLE)
-                    } catch (error: IOException) {
-                        DragShareLog.w("DragShare/Island", "Cannot load stash preview ${entry.id}", error)
-                    }
-                } else {
-                    setTextViewText(R.id.stash_summary, entry.text.take(80))
+            if (entry.kind != StashStore.KIND_IMAGE) entry.text.take(80) to null
+            else {
+                val thumbnail = try {
+                    decodeDragThumbnail(store.openImage(entry.id), edgeLimit = 96)
+                } catch (error: IOException) {
+                    DragShareLog.w("DragShare/Island", "Cannot load stash preview ${entry.id}", error)
+                    null
                 }
+                (if (entry.nodeThumbnail) "缩略图" else "图片") to thumbnail
             }
         }
         fun card(dark: Boolean) = RemoteViews(app.packageName, R.layout.stash_focus_card).apply {
@@ -139,11 +155,17 @@ internal object StashFocusIslandNotifier : SharedPreferences.OnSharedPreferenceC
             setTextColor(R.id.stash_title, foreground)
             setTextColor(R.id.stash_clear, foreground)
             setTextColor(R.id.stash_open, if (dark) 0xff85baff.toInt() else 0xff0059c9.toInt())
-            removeAllViews(R.id.stash_rows)
-            for (row in rows) {
-                val copy = RemoteViews(row)
-                copy.setTextColor(R.id.stash_summary, if (dark) 0xffccccd0.toInt() else 0xff515158.toInt())
-                addView(R.id.stash_rows, copy)
+            // RemoteViews.reapply can reuse a card from a previous snapshot.
+            val lines = intArrayOf(R.id.stash_line_0, R.id.stash_line_1, R.id.stash_line_2)
+            val labels = intArrayOf(R.id.stash_summary_0, R.id.stash_summary_1, R.id.stash_summary_2)
+            val images = intArrayOf(R.id.stash_thumbnail_0, R.id.stash_thumbnail_1, R.id.stash_thumbnail_2)
+            for (i in lines.indices) {
+                val row = rows.getOrNull(i)
+                setViewVisibility(lines[i], if (row == null) View.GONE else View.VISIBLE)
+                setTextViewText(labels[i], row?.first.orEmpty())
+                setTextColor(labels[i], if (dark) 0xffccccd0.toInt() else 0xff515158.toInt())
+                setImageViewBitmap(images[i], row?.second)
+                setViewVisibility(images[i], if (row?.second == null) View.GONE else View.VISIBLE)
             }
             setOnClickPendingIntent(R.id.stash_card, open)
             setOnClickPendingIntent(R.id.stash_open, open)
@@ -168,7 +190,9 @@ internal object StashFocusIslandNotifier : SharedPreferences.OnSharedPreferenceC
         }
         return Notification.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_stash).setContentTitle(TITLE).setContentText(count)
-            .setOngoing(false).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(false).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(Notification.Builder(app, CHANNEL).setSmallIcon(R.drawable.ic_stash)
+                .setContentTitle(TITLE).setContentText(count).build())
             .setContentIntent(open).setDeleteIntent(dismiss).setCustomBigContentView(
                 if (app.resources.configuration.isNightModeActive) dark else light)
             .addExtras(extras).build()

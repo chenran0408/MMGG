@@ -35,7 +35,6 @@ import android.view.WindowManager;
 import android.view.WindowMetrics;
 import com.leaf.hyperdragshare.gestures.config.ConfigContract;
 import com.leaf.hyperdragshare.gestures.config.OverlayTouchRegions;
-import com.leaf.hyperdragshare.codex.NativeSidebarState;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -276,8 +275,6 @@ final class FanRuntime {
         });
         outsideCapture = new OutsideTouchCapture(context, mainHandler, this::onCapturedOutsideTouch);
         OverlayTouchRegions.observe(context, configHandler,
-                () -> mainHandler.post(this::refreshOutsideCapture));
-        NativeSidebarState.observe(context, configHandler,
                 () -> mainHandler.post(this::refreshOutsideCapture));
         freeform = new HyperOsFreeformBridge(context, classLoader, mainHandler);
         miniMenuPress = new MiniMenuPress(mainHandler, viewConfiguration.getScaledTouchSlop());
@@ -522,8 +519,7 @@ final class FanRuntime {
                 ? MiniMediaControls.miniMediaTaskId(taskInfo) : -1;
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN
                 && (miniMediaControls.isQuickMenuShowingFor(taskId) || systemPanelInputBlocked()
-                || OverlayTouchRegions.contains(event.getRawX(), event.getRawY())
-                || NativeSidebarState.owns(event.getRawX(), event.getRawY()))) {
+                || OverlayTouchRegions.contains(event.getRawX(), event.getRawY()))) {
             taskId = -1;
         }
         int heldTaskId = taskId;
@@ -889,12 +885,12 @@ final class FanRuntime {
             return;
         }
         boolean overlayDown = action == MotionEvent.ACTION_DOWN
-                && (OverlayTouchRegions.contains(x, y) || NativeSidebarState.owns(x, y));
+                && OverlayTouchRegions.contains(x, y);
         if (overlayTouchDownGate.shouldYield(action, event.getDownTime(), overlayDown)) {
             if (action == MotionEvent.ACTION_DOWN) {
                 if (state != State.IDLE) resetFan();
                 outsideGestures.clearAll();
-                Log.i("Module panel or native sidebar owns touch stream from DOWN");
+                Log.i("Module panel owns touch stream from DOWN");
             }
             return;
         }
@@ -1574,7 +1570,6 @@ final class FanRuntime {
             visibleWindows.add(new Rect(display.left, display.top, display.right, Math.min(display.bottom, display.top + statusBarHeight)));
         }
         visibleWindows.addAll(OverlayTouchRegions.snapshot());
-        visibleWindows.addAll(NativeSidebarState.snapshot());
         if (ime == null && !visibleWindows.isEmpty() && (triggerCapture.isCapturing() || inputSources.usesNativeInput())) {
             Rect display = displayBounds();
             GestureGeometry.HotZoneBounds leftZone = hotZoneBounds(

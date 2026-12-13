@@ -542,8 +542,30 @@ internal fun portalSettingEntries(
             enabled = enabled,
         )
     }
+    row("stash.notifications", "中转站通知", SettingModule.PORTAL, "中转站与分词",
+        keywords = "超级岛 通知权限 通知管理 通知渠道",
+    ) { title, _, enabled ->
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        var access by remember(context) { mutableStateOf(StashFocusIslandNotifier.access(context)) }
+        DisposableEffect(owner, context) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                    val next = StashFocusIslandNotifier.access(context)
+                    if (access != next && next == StashFocusIslandNotifier.Access.READY) StashFocusIslandNotifier.refresh()
+                    access = next
+                }
+            }
+            owner.lifecycle.addObserver(observer)
+            onDispose { owner.lifecycle.removeObserver(observer) }
+        }
+        ArrowPreference(title = title, enabled = enabled, summary = when (access) {
+            StashFocusIslandNotifier.Access.APP_BLOCKED -> "通知未授权，点此允许通知"
+            StashFocusIslandNotifier.Access.CHANNEL_BLOCKED -> "通知类别已关闭，点此开启「超级岛中转站」"
+            StashFocusIslandNotifier.Access.READY -> if (settings.stashIslandEnabled) "通知已开启，超级岛显示由系统决定" else "通知已允许，超级岛中转站未开启"
+        }, onClick = { context.startActivity(StashFocusIslandNotifier.settingsIntent(context)) })
+    }
     val openStash = { StashOverlayPanel.show(context); Unit }
-    navigationRow("stash.open", "打开侧边中转站", SettingModule.PORTAL, "中转站与分词",
+    navigationRow("stash.open", "打开顶部中转站", SettingModule.PORTAL, "中转站与分词",
         icon = MiuixIcons.Symbol.Folder.toImageVector(), onClick = openStash,
     )
     row("trustservice.disableRisk", "禁用风险检测", SettingModule.GENERAL, "运行与权限",

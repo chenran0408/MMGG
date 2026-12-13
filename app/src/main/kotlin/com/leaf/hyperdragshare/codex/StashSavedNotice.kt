@@ -68,21 +68,17 @@ internal object StashSavedNotice {
         }
 
         init {
-            val position = app.getSharedPreferences("stash_window_position", Context.MODE_PRIVATE)
             val metrics = context.getSystemService(WindowManager::class.java).maximumWindowMetrics
             val safe = metrics.windowInsets.getInsetsIgnoringVisibility(
                 WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            val left = position.getBoolean("left", false)
-            val anchor = position.getFloat("center_y", .5f)
             val density = context.resources.displayMetrics.density
             val height = (48 * density).toInt()
             overlay.window.attributes = overlay.window.attributes.apply {
                 width = (176 * density).toInt().coerceAtMost(metrics.bounds.width() - safe.left - safe.right)
                 this.height = height
-                gravity = Gravity.TOP or if (left) Gravity.LEFT else Gravity.RIGHT
-                x = (if (left) safe.left else safe.right) + (8 * density).toInt()
-                y = (metrics.bounds.height() * anchor - height / 2).toInt()
-                    .coerceIn(safe.top, (metrics.bounds.height() - safe.bottom - height).coerceAtLeast(safe.top))
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                x = 0
+                y = safe.top + (8 * density).toInt()
                 flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE

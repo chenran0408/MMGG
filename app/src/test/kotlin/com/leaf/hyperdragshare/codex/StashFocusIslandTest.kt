@@ -62,7 +62,9 @@ class StashFocusIslandTest {
         val notification = current()
         assertEquals(0, notification.flags and Notification.FLAG_ONGOING_EVENT)
         assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-        assertEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        assertEquals("2 项", notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertNull(notification.publicVersion.bigContentView)
         assertEquals(StashWindowActivity::class.java.name, shadowOf(notification.contentIntent).savedIntent.component!!.className)
         val json = params()
         assertEquals(1, json.getInt("protocol"))
@@ -80,12 +82,13 @@ class StashFocusIslandTest {
             val view = extras.getParcelable("miui.focus.$key", RemoteViews::class.java)!!.apply(app, FrameLayout(app))
             if (key == "rv.island.expand") {
                 val rows = view.findViewById<ViewGroup>(R.id.stash_rows)
-                assertEquals(2, rows.childCount)
-                val thumbnail = rows.getChildAt(0).findViewById<ImageView>(R.id.stash_thumbnail)
+                assertEquals(3, rows.childCount)
+                assertEquals(2, (0 until rows.childCount).count { rows.getChildAt(it).visibility == 0 })
+                val thumbnail = rows.getChildAt(0).findViewById<ImageView>(R.id.stash_thumbnail_0)
                 assertEquals(0, thumbnail.visibility)
                 assertNotNull(thumbnail.drawable)
-                assertEquals("缩略图", rows.getChildAt(0).findViewById<TextView>(R.id.stash_summary).text)
-                assertEquals("地铁线路", rows.getChildAt(1).findViewById<TextView>(R.id.stash_summary).text)
+                assertEquals("缩略图", rows.getChildAt(0).findViewById<TextView>(R.id.stash_summary_0).text)
+                assertEquals("地铁线路", rows.getChildAt(1).findViewById<TextView>(R.id.stash_summary_1).text)
                 assertTrue(view.findViewById<TextView>(R.id.stash_clear).performClick())
                 assertTrue(shadowOf(app).nextStartedActivity.getBooleanExtra("confirm_clear", false))
             }
@@ -120,9 +123,32 @@ class StashFocusIslandTest {
         }
     }
 
+    @Test fun reapplyPreservesViewsAndErasesRemovedRows() = runBlocking {
+        StashStore(app).use { store ->
+            store.addText("保留")
+            val b = store.addText("旧内容")
+            val c = store.addText("旧内容二")
+            island.refresh(added = true).join()
+            val card = current().bigContentView.apply(app, FrameLayout(app))
+            val first = card.findViewById<TextView>(R.id.stash_summary_0)
+            val second = card.findViewById<TextView>(R.id.stash_summary_1)
+            assertEquals("旧内容", second.text)
+            store.delete(b.id)
+            store.delete(c.id)
+            island.refresh().join()
+            current().bigContentView.reapply(app, card)
+            assertSame(first, card.findViewById<TextView>(R.id.stash_summary_0))
+            assertEquals("保留", first.text)
+            assertEquals("", second.text.toString())
+            assertEquals(android.view.View.GONE, card.findViewById<ViewGroup>(R.id.stash_line_1).visibility)
+            assertEquals(android.view.View.GONE, card.findViewById<ViewGroup>(R.id.stash_line_2).visibility)
+        }
+    }
     @Test fun disabledNotificationsAndDeniedPermissionSkipPosting() = runBlocking {
         StashStore(app).use { it.addText("保留") }
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals(StashFocusIslandNotifier.Access.APP_BLOCKED, island.access(app))
+        assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, island.settingsIntent(app).action)
         island.refresh(added = true).join()
         assertTrue(manager.activeNotifications.isEmpty())
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)

@@ -113,7 +113,7 @@ class SettingsCatalogNavigationTest {
         val controls = listOf("feature.portal", "runtime.apply.PORTAL").map {
             testEntry(it, "触发与识别").copy(module = SettingModule.PORTAL)
         }
-        val directory = settingsDirectory(controls, entries, emptyList(), HookFeatureFlags(false, true, null, false))
+        val directory = settingsDirectory(controls, entries, emptyList(), HookFeatureFlags(false, true, null))
         assertEquals(listOf("feature.portal", "runtime.apply.PORTAL", "stash.open"),
             directory.filter { it.visibleFor(null) }.map { it.id })
         assertTrue(directory.single { it.id == "press.single" }.visibleFor("press.single"))

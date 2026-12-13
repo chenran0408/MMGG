@@ -83,7 +83,7 @@ public final class DiagnosticBundleExporterTest {
     @Test public void targetSummaryReportsEachRunningProcessAndItsLoadedVersion() {
         HookedTarget current = runningTarget("com.android.systemui", 410,
                 HookedTarget.State.UP_TO_DATE, BuildConfig.VERSION_CODE);
-        HookedTarget stale = runningTarget("com.miui.securitycenter:ui", 580,
+        HookedTarget stale = runningTarget("com.miui.contentextension", 580,
                 HookedTarget.State.STALE, BuildConfig.VERSION_CODE - 1L);
 
         String summary = DiagnosticBundleExporter.runningTargetSummary(
@@ -92,7 +92,7 @@ public final class DiagnosticBundleExporterTest {
         assertTrue(summary.contains("Xposed API: 102"));
         assertTrue(summary.contains("process=com.android.systemui pid=410 loaded_version_code="
                 + BuildConfig.VERSION_CODE + " state=UP_TO_DATE"));
-        assertTrue(summary.contains("process=com.miui.securitycenter:ui pid=580 loaded_version_code="
+        assertTrue(summary.contains("process=com.miui.contentextension pid=580 loaded_version_code="
                 + (BuildConfig.VERSION_CODE - 1L) + " state=STALE"));
     }
 

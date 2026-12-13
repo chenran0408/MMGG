@@ -81,7 +81,7 @@ class InteractiveOverlayWindowTest {
         val ordinary = ClipData.newPlainText("content", "value")
         val marked = StashDragContract.mark(ordinary).description
         val session = requireNotNull(StashDragContract.session(marked))
-        val location = IntArray(2).also { decor.getLocationOnScreen(it) }
+        val originalFlags = overlay.window.attributes.flags
         val callbacks = mutableListOf<String>()
         overlay.observeDragHandoff(
             isCurrent = { true },
@@ -89,7 +89,7 @@ class InteractiveOverlayWindowTest {
             onStarted = { callbacks += "started" },
             onFinished = { callbacks += "ended:$it" },
             stashSession = session,
-            onDragPosition = { callbacks += "position:$it" },
+
         )
 
         // Robolectric's dialog decor has no ViewRootImpl for platform drag-focus dispatch.
@@ -102,11 +102,13 @@ class InteractiveOverlayWindowTest {
         assertTrue(callbacks.isEmpty())
 
         assertTrue(listener.onDrag(decor, dragEvent(DragEvent.ACTION_DRAG_STARTED, marked)))
+        assertTrue(overlay.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
         listener.onDrag(decor, dragEvent(DragEvent.ACTION_DRAG_LOCATION))
         assertFalse(listener.onDrag(decor, dragEvent(DragEvent.ACTION_DROP)))
         listener.onDrag(decor, dragEvent(DragEvent.ACTION_DRAG_ENDED))
 
-        assertEquals(listOf("started", "position:${location[0] + 11f}", "ended:false"), callbacks)
+        assertEquals(listOf("started", "ended:false"), callbacks)
+        assertEquals(originalFlags, overlay.window.attributes.flags)
         assertFalse(overlay.isDragHandoffActive)
         overlay.dismiss()
     }
