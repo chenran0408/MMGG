@@ -53,7 +53,10 @@ final class SharedRootNodeCapture {
         } catch (android.content.pm.PackageManager.NameNotFoundException error) {
             throw new IOException("模块已不可用", error);
         } catch (RemoteException | IllegalStateException error) {
-            throw new IOException("无法连接取词服务，请稍后重试");
+            // Keep the module's own reason: "already registered" needs to reach the caller.
+            String reason = error.getMessage();
+            throw new IOException(reason == null || reason.isEmpty()
+                    ? "无法连接取词服务，请稍后重试" : reason);
         } finally {
             releaseProvider(provider);
         }
@@ -88,8 +91,11 @@ final class SharedRootNodeCapture {
         } catch (IOException | InterruptedException | RemoteException error) {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
             if (leases.isEmpty() && session != null) { session.close(); session = null; }
-            DragShareLog.w("DragShare/SharedNodes", "Unable to acquire Root lease");
-            throw new IllegalStateException("无法连接取词服务，请稍后重试");
+            String reason = error.getMessage();
+            DragShareLog.w("DragShare/SharedNodes", "Unable to acquire Root lease"
+                    + (reason == null || reason.isEmpty() ? "" : " reason=" + reason));
+            throw new IllegalStateException(reason == null || reason.isEmpty()
+                    ? "无法连接取词服务，请稍后重试" : reason);
         }
     }
 
