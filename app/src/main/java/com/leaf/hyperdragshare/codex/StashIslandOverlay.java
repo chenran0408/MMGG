@@ -69,9 +69,10 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
         GradientDrawable capsule = new GradientDrawable();
         float density = context.getResources().getDisplayMetrics().density;
         capsule.setCornerRadius(geometry.target.height() / 2f);
-        capsule.setColor(0xff000000);
-        capsule.setStroke(Math.max(1, Math.round(density)), 0x33ffffff);
+        capsule.setColor(0xf4000000);
+        capsule.setStroke(Math.max(1, Math.round(density)), 0x26ffffff);
         setBackground(capsule);
+        setElevation(14f * density);
         badge = new View(context);
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
@@ -85,9 +86,10 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
         label = new TextView(context);
         label.setGravity(Gravity.CENTER);
         label.setTextColor(Color.WHITE);
-        label.setTextSize(15);
-        label.setTypeface(label.getTypeface(), android.graphics.Typeface.BOLD);
+        label.setTextSize(14);
+        label.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD));
         label.setSingleLine();
+        label.setLetterSpacing(0.06f);
         label.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         addView(label, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         render(0);
@@ -118,6 +120,10 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
         label.setTextColor(zone == 2 ? Color.WHITE : 0xccffffff);
         GradientDrawable dot = (GradientDrawable) badge.getBackground();
         dot.setColor(zone == 2 ? 0xffffc46b : zone == 1 ? 0xffffb020 : 0xcc8a6a2a);
+        badge.animate().cancel();
+        float badgeScale = zone == 2 ? 1.15f : 1f;
+        if (animate) badge.animate().scaleX(badgeScale).scaleY(badgeScale).setDuration(140).start();
+        else { badge.setScaleX(badgeScale); badge.setScaleY(badgeScale); }
         float scale = zone == 2 ? 1f : zone == 1 ? .96f : .90f;
         float opacity = opacity();
         label.animate().cancel();

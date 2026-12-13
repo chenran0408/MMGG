@@ -14,6 +14,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -222,10 +223,13 @@ internal object StashFocusIslandNotifier : SharedPreferences.OnSharedPreferenceC
             putParcelable("miui.focus.action_clear", Notification.Action.Builder(
                 Icon.createWithResource(app, android.R.drawable.ic_menu_delete), "清空", clear).build())
         }
-        val summary = if (preview) "样式预览 · 45 秒后自动关闭" else "$count · 点此打开拖出"
+        val summary = if (preview) "样式预览 · 45 秒后自动关闭" else "长按内容直接拖出，或点此打开"
         val card = RemoteViews(app.packageName, R.layout.stash_focus_card).apply {
             setImageViewBitmap(R.id.stash_logo, badge())
             setTextViewText(R.id.stash_title, TITLE)
+            setTextViewText(R.id.stash_count_chip, count)
+            setViewVisibility(R.id.stash_count_chip,
+                if (preview || count == null) View.GONE else View.VISIBLE)
             setTextViewText(R.id.stash_status, summary)
             setOnClickPendingIntent(R.id.stash_card, open)
             setOnClickPendingIntent(R.id.stash_open, open)
@@ -248,6 +252,7 @@ internal object StashFocusIslandNotifier : SharedPreferences.OnSharedPreferenceC
         val compact = RemoteViews(app.packageName, R.layout.stash_focus_island).apply {
             setImageViewBitmap(R.id.stash_logo_small, badge())
             setTextViewText(R.id.stash_count, if (preview) "预览" else count)
+            setViewVisibility(R.id.stash_title_small, if (preview) View.VISIBLE else View.GONE)
         }
         val param = params(count, ticker, fresh, summary)
         val extras = Bundle().apply {
@@ -303,6 +308,12 @@ internal object StashFocusIslandNotifier : SharedPreferences.OnSharedPreferenceC
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.color = 0xFFFFB020.toInt()
         canvas.drawCircle(48f, 48f, 48f, paint)
+        // Soft top highlight so the dot reads as a lit capsule, not a flat disc.
+        paint.shader = RadialGradient(48f, 30f, 44f,
+            intArrayOf(0x66FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 1f),
+            android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawCircle(48f, 48f, 48f, paint)
+        paint.shader = null
         paint.color = Color.WHITE
         canvas.drawRoundRect(RectF(26f, 37f, 70f, 45f), 4f, 4f, paint)
         canvas.drawRoundRect(RectF(26f, 53f, 70f, 63f), 5f, 5f, paint)
