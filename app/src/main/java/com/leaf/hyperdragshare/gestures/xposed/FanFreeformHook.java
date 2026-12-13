@@ -11,7 +11,6 @@ import android.content.pm.ApplicationInfo;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 
-import com.leaf.hyperdragshare.codex.NativeSidebarState;
 import com.leaf.hyperdragshare.codex.HookFeatureFlags;
 import com.leaf.hyperdragshare.gestures.config.OverlayTouchRegions;
 
@@ -59,6 +58,8 @@ public final class FanFreeformHook implements IXposedHookLoadPackage {
     private static volatile Object eventProxy;
     private static volatile boolean externalLaunchReceiverInstalled;
     private static volatile boolean applicationAttachHookInstalled;
+    private static final java.util.concurrent.atomic.AtomicBoolean deferredStarted =
+            new java.util.concurrent.atomic.AtomicBoolean();
     private static volatile boolean inputControllerHookInstalled;
     private static volatile boolean freeformControllerHookInstalled;
     private static final Set<String> REPORTED_PROXY_METHODS =
@@ -83,28 +84,41 @@ public final class FanFreeformHook implements IXposedHookLoadPackage {
         }
         if (!SYSTEM_UI.equals(loadPackageParam.packageName)) return;
         Log.i("Loading in SystemUI process=" + loadPackageParam.processName);
+        long started = android.os.SystemClock.elapsedRealtime();
+        long cpu = android.os.SystemClock.currentThreadTimeMillis();
         hookApplicationAttach(loadPackageParam.classLoader);
         hookFreeformController(loadPackageParam.classLoader);
+        hookInputController(loadPackageParam.classLoader);
+        Log.i("SystemUI early hooks elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - started)
+                + " cpuMs=" + (android.os.SystemClock.currentThreadTimeMillis() - cpu));
+    }
+
+    // Method-only observers can be installed after bindApplication. The two early
+    // controller hooks above must be ready before their first use.
+    private static void installDeferredHooks(ClassLoader classLoader) {
+        long started = android.os.SystemClock.elapsedRealtime();
+        long cpu = android.os.SystemClock.currentThreadTimeMillis();
         if (HookFeatureFlags.startup().freeform()) {
-            hookFreeformPinHandler(loadPackageParam.classLoader);
-            hookMiniAnimationTarget(loadPackageParam.classLoader);
-            hookEdgePinRestoreTarget(loadPackageParam.classLoader);
-            hookShortcutEnterAnimation(loadPackageParam.classLoader);
-            hookLandscapeWindowShape(loadPackageParam.classLoader);
+            hookFreeformPinHandler(classLoader);
+            hookMiniAnimationTarget(classLoader);
+            hookEdgePinRestoreTarget(classLoader);
+            hookShortcutEnterAnimation(classLoader);
+            hookLandscapeWindowShape(classLoader);
             try {
-                hookMiniMenuTouch(loadPackageParam.classLoader);
+                hookMiniMenuTouch(classLoader);
             } catch (RuntimeException | LinkageError error) {
                 Log.e("Cannot install optional mini menu touch hooks", error);
             }
         }
-        hookInputController(loadPackageParam.classLoader);
-        hookStatusBarTouchEntry(loadPackageParam.classLoader);
-        hookShadeExpansion(loadPackageParam.classLoader);
-        hookControlCenterExpansion(loadPackageParam.classLoader);
-        hookAuthoritativePanelState(loadPackageParam.classLoader);
+        hookStatusBarTouchEntry(classLoader);
+        hookShadeExpansion(classLoader);
+        hookControlCenterExpansion(classLoader);
+        hookAuthoritativePanelState(classLoader);
         if (HookFeatureFlags.startup().gestures(true)) {
-            hookSysUiStateFlags(loadPackageParam.classLoader);
+            hookSysUiStateFlags(classLoader);
         }
+        Log.i("SystemUI deferred hooks elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - started)
+                + " cpuMs=" + (android.os.SystemClock.currentThreadTimeMillis() - cpu));
     }
 
     private static synchronized void hookApplicationAttach(ClassLoader classLoader) {
@@ -119,9 +133,12 @@ public final class FanFreeformHook implements IXposedHookLoadPackage {
                     systemUiContext = context.getApplicationContext() == null
                             ? context : context.getApplicationContext();
                     // UI-bound runtime construction stays on the main looper, outside attach.
+                    if (!deferredStarted.compareAndSet(false, true)) return;
                     new android.os.Handler(context.getMainLooper()).post(
-                            () -> ensureRuntime(systemUiContext, classLoader));
-                    scanRomClassesAsync(classLoader);
+                            () -> {
+                                ensureRuntime(systemUiContext, classLoader);
+                                scanRomClassesAsync(classLoader);
+                            });
                 }
             });
             applicationAttachHookInstalled = true;
@@ -136,6 +153,7 @@ public final class FanFreeformHook implements IXposedHookLoadPackage {
         Thread probe = new Thread(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             Log.attachReporter(systemUiContext);
+            installDeferredHooks(classLoader);
             Log.i("SystemUI application attached package="
                     + systemUiContext.getPackageName());
             // Only rewrites Xiaomi's existing notification "小窗" action;
@@ -797,8 +815,7 @@ public final class FanFreeformHook implements IXposedHookLoadPackage {
                             MotionEvent event = (MotionEvent) param.args[0];
                             if (event.getActionMasked() == MotionEvent.ACTION_DOWN
                                     && !param.hasThrowable()
-                                    && !OverlayTouchRegions.contains(event.getX(), event.getY())
-                                    && !NativeSidebarState.owns(event.getX(), event.getY())) {
+                                    && !OverlayTouchRegions.contains(event.getX(), event.getY())) {
                                 recordNativeFreeformTouchTarget(param.getResult(), active);
                             }
                             active.onNativeFreeformMotion(event);
