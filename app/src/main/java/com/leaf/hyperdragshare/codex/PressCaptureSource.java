@@ -66,6 +66,8 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
     private final PressOcrFlow pressOcr = new PressOcrFlow(this);
     private OcrRequest activeOcrRequest;
     private AicrOcrClient.Request pressOcrRequest;
+    /** Drops the UiAutomation registration so other automation apps can acquire it while idle. */
+    private final Runnable idleRelease = this::releaseIdleLease;
     private volatile long generation;
     private volatile boolean pointerDown;
     private volatile long downTime = -1L;
@@ -208,6 +210,29 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         if (input != null) input.setContactListener(this);
         ModuleActivation.reportPressReader(context, false, "");
         openReader();
+        scheduleIdleRelease();
+    }
+
+    private void scheduleIdleRelease() {
+        main.removeCallbacks(idleRelease);
+        main.postDelayed(idleRelease, 8000L);
+    }
+
+    private boolean busy() {
+        return detector.isActive() || lookupRunning;
+    }
+
+    private void releaseIdleLease() {
+        if (stopped || ocrEngine() || busy()) return;
+        SharedRootNodeCapture.Connection session = nodeSession;
+        if (session == null) return;
+        nodeSession = null;
+        recordRootEvent(session.connectionAttemptId(), "release", -1L);
+        session.unlinkFromDeath(leaseDeath);
+        session.close();
+        leaseDeath = null;
+        ModuleActivation.reportPressReader(context, false, "idle");
+        DragShareLog.i(TAG, "released UiAutomation lease while idle");
     }
 
     /** Start a lease attempt on the serial worker; death-triggered attempts start immediately. */
@@ -340,6 +365,8 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         latestY = y;
         if (action == MotionEvent.ACTION_DOWN) {
             cancelGesture();
+            main.removeCallbacks(idleRelease);
+            if (!ocrEngine() && nodeSession == null) openReader();
             if (!settings.singleFingerDragEnabled && !settings.twoFingerBigBangEnabled) return;
             downTime = time;
             inputReceivedElapsedRealtime = SystemClock.elapsedRealtime();
@@ -698,7 +725,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
     private boolean allowed() {
         // Capture still requires its Root lease; touch can come from the MIUI
         // fallback while the evdev reader is unavailable.
-        return !stopped && (nodeSession != null || ocrEngine())
+        return !stopped && (nodeSession != null || readerOpening || ocrEngine())
                 && (settings.isSharingEnabled(false) || settings.isSharingEnabled(true))
                 && controller.canContinuePress(downTime)
                 && context.getSystemService(PowerManager.class).isInteractive()
@@ -791,6 +818,11 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
             return;
         }
         SharedRootNodeCapture.Connection session = nodeSession;
+        if (session == null && readerOpening) {
+            // The lease is acquired on demand; give the connect a moment before failing.
+            main.postDelayed(this::lookup, 60L);
+            return;
+        }
         if (session == null) {
             cancelGesture();
             return;
@@ -897,6 +929,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
                     } else if (detector.isFired()) {
                         routeConfirmedContentIfReady();
                     } else schedule();
+                    scheduleIdleRelease();
                 });
             } catch (IOException | SecurityException error) {
                 OperationTrace.event(OperationTrace.id("press", requestDownTime), "capture",
@@ -1014,6 +1047,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         } else if (detector.isFired()) {
             routeConfirmedContentIfReady();
         } else schedule();
+        scheduleIdleRelease();
     }
 
     private boolean captureResultStillOwned(long requestDownTime) {
@@ -1238,6 +1272,7 @@ final class PressCaptureSource implements RootTouchSource.ContactListener, Press
         directDragArmed = false;
         inputReceivedElapsedRealtime = -1L;
         blocker.stopAsync();
+        scheduleIdleRelease();
     }
 
     private void resetCaptureClassification() {
