@@ -53,10 +53,7 @@ flowchart TD
     STORE[模块 StashStore私有持久图片] --> IO[StashDragHandle协程IO准备缩略图及MediaStore兼容副本]
     IO --> CLIP[模块主线程 ClipData和可选op]
     CLIP --> OWN[独立浮窗 source.startDragAndDrop]
-    CLIP --> BRIDGE[模块 StashSurfaceHost / EmbeddedStashDragBridge]
-    BRIDGE --> BINDER[经核验的Binder请求和临时host授权]
-    BINDER --> NATIVE[SecurityCenter ui主线程 NativeSidebarHooks]
-    NATIVE --> DRAG[Android全局拖放]
+    CLIP --> DRAG[Android全局拖放]
     OWN --> DRAG
     DRAG --> DROP[目标应用接受或拒绝drop]
     DROP --> MEDIA[目标 / 系统MediaProvider读取：MMGG无法观察]
@@ -67,15 +64,11 @@ flowchart TD
 | 阶段/责任方 | 任务和资源归属 | 完成条件与限制 |
 |---|---|---|
 | drag_prepare / asset_ready：StashDragHandle、StashDragImageCache | 模块Compose scope及IO；StashStore仍拥有原图；兼容Downloads副本与缩略图沿用原清理策略 | prepared资源可用才派发；松手、detach或scope取消抑制交接；abandoned不删除持久原图 |
-| drag_dispatch：Shelf独立/嵌入入口 | 主线程，ClipData借用URI和shadow；不新增资源owner | accepted_dispatch只说明入口接受派发；嵌入路径尚需host回调，不能当native已开始 |
-| module_host_drag_request / uri_grant / host_drag_request | 模块StashSurfaceHost/Bridge → 原Binder请求；维持已核对SecurityCenter UID/包、shadow能力回退 | requested/granted不是drop；拒绝、host异常、abort独立记录，原grant/revoke不变 |
-| native_drag_start / native_drag_end | SecurityCenter `:ui`主线程；host持有shadow和本次callback | native start返回与实际END分别记录；drop_accepted只是Android结果；主动release是end_not_observed_abort |
-| source_drag_* / module_drag_* / bridge_drop_result | 原独立observer或Binder回调 → 模块main Handler | false可能是拒绝/取消/abort；不能强行归因；END先于START时只记resolved_from_end_unknown，保留既有callback顺序。Shelf的reported_true/false只表示回调值，可能来自上述补发，不能替代host的native_drag_start证据 |
+| drag_dispatch：Shelf独立入口 | 主线程，ClipData借用URI；不新增资源owner | accepted_dispatch只说明入口接受派发 |
 | image_access：ShareImageProvider / StashImageProvider | 模块Binder；PFD交由调用方关闭；原权限检查保留 | descriptor_opened在PFD成功创建后才记录；metadata_query和mime_query不是读取。`read=unknown delivery=unknown`明确边界 |
 
 **兼容性事实**：实际中转站拖图使用 `StashDragImageCache.uri()` 创建/复用的 MediaStore Downloads副本。目标读取通常由系统MediaProvider处理，MMGG自己的Provider没有openFile事件完全可能是正常路径。StashImageProvider主要服务预览/OCR旁路；不能为了多收日志把兼容副本改回私有Provider，也不能据此收紧显式grant/系统转发。
 
-Bridge按原generation忽略迟到与重复callback；abort和deferred close仍按原顺序收尾。已接受拖拽期间关闭请求继续由原机制延后；未新增Binder回调超时。缺少callback日志可由日志关闭、进程退出或采集缺口造成，不能单凭缺日志认定失败。
 
 ## 判读：最后确认阶段
 
