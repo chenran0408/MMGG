@@ -88,6 +88,37 @@ public final class RootImageSelectionTest {
                 .contentDescription("图片").longClickable(true).build()), 20, 30, "chat"));
     }
 
+    @Test public void fastPressTraversalKeepsNearbyAvatarBeforeOcr() throws Exception {
+        AccessibilityNodeInfo avatar = pressRoot("android.widget.ImageView", null);
+        avatar.setClickable(true);
+        avatar.setBoundsInScreen(new Rect(40, 10, 88, 58));
+        try {
+            assertEquals("excluded_single_finger_control", capturePress(avatar).optString("reason"));
+            avatar.setBoundsInScreen(new Rect(43, 10, 91, 58));
+            assertFalse("excluded_single_finger_control".equals(capturePress(avatar).optString("reason")));
+        } finally { recyclePressRoot(avatar); }
+    }
+
+    @Test public void compactControlsUseCircularFootprintAndRespectIndependentContent() {
+        Rect bounds = new Rect(100, 100, 148, 148);
+        for (AccessibilityNodeSnapshot control : List.of(
+                node("android.widget.ImageView", "chat").bounds(bounds).clickable(true).build(),
+                node("android.view.View", "chat").bounds(bounds).clickable(true).build(),
+                node("android.widget.SeekBar", "chat").bounds(bounds).rangeControl(true).build(),
+                node("android.widget.Button", "chat").bounds(bounds).clickable(true).text("按住说话").build(),
+                node("android.widget.Button", "chat").bounds(bounds).clickable(true).text("快门").build(),
+                node("android.view.View", "chat").bounds(bounds).longClickable(true).contentDescription("点赞，长按一键三连").build(),
+                node("android.view.View", "chat").bounds(bounds).longClickable(true).text("长按倍速播放").build())) {
+            assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(control), 120, 120, "chat"));
+            assertTrue(RootNodeCaptureMain.holdControlAtPoint(List.of(control), 90, 120, "chat"));
+            assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(control), 90, 90, "chat"));
+            assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(control), 90, 120, "other"));
+            AccessibilityNodeSnapshot message = node("android.widget.TextView", "chat")
+                    .text("消息正文").bounds(new Rect(0, 30, 98, 200)).build();
+            assertFalse(RootNodeCaptureMain.holdControlAtPoint(List.of(control, message), 90, 120, "chat"));
+        }
+    }
+
     @Test public void mapAndWebSurfaceYieldOutsideTheirReadableChildren() {
         for (String role : List.of("vendor.MapView", "android.webkit.WebView", "vendor.PlayerView")) {
             AccessibilityNodeSnapshot surface = node(role, "chat").clickable(true).leaf(false).build();

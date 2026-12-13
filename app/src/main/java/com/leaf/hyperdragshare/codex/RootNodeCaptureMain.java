@@ -48,6 +48,9 @@ public final class RootNodeCaptureMain {
             "holdtospeak", "pressandholdtospeak", "holdtorecord", "releasetosend",
             "releasetocancel", "releasetostoprecording",
             "slideuptocancel");
+    private static final float HOLD_RADIUS_DP = 12f;
+    private static final float ICON_LIMIT_DP = 72f;
+    private static final Pattern PROFILE_CONTROL = Pattern.compile("头像|主页|作者|关注|avatar|profile|follow|author");
     private static final Set<String> VIDEO_SPEED_HOLD_PROMPTS = Set.of(
             "长按倍速播放", "按住倍速", "按住倍速播放", "长按快进", "按住快进",
             "长按加速播放", "按住加速播放",
@@ -734,7 +737,9 @@ public final class RootNodeCaptureMain {
             long started = SystemClock.uptimeMillis();
             List<AccessibilityNodeSnapshot> pointNodes = new ArrayList<>();
             List<Rect> pointPasswords = new ArrayList<>();
-            traverse(root, 0, false, pointNodes, pointPasswords, started, true, x, y);
+            float radius = pressLookup && request.optBoolean("single_finger_press", true)
+                    ? HOLD_RADIUS_DP * density : 0;
+            traverse(root, 0, false, pointNodes, pointPasswords, started, true, x, y, radius);
             // Exclude before either text selection or the empty-region OCR path. A label
             // alone may describe ordinary text; the node or its parent must be a control.
             if (pressLookup) {
@@ -759,7 +764,12 @@ public final class RootNodeCaptureMain {
         }
         List<AccessibilityNodeSnapshot> snapshots = new ArrayList<>();
         List<Rect> passwords = new ArrayList<>();
-        traverse(root, 0, false, snapshots, passwords, SystemClock.uptimeMillis(), false, x, y);
+        traverse(root, 0, false, snapshots, passwords, SystemClock.uptimeMillis(), false, x, y, 0);
+        // The complete tree can expose labels clipped out of the point traversal.
+        if (pressLookup && request.optBoolean("single_finger_press", true)) {
+            String rejection = pressControlRejection(request, snapshots, passwords, x, y, source);
+            if (rejection != null) return absent.put("reason", rejection);
+        }
         AccessibilityCandidateSelector.Selection selection = selectContent(
                 classifier, snapshots, passwords, x, y, source,
                 pressLookup || allowText, pressLookup || allowImages);
@@ -779,18 +789,37 @@ public final class RootNodeCaptureMain {
     }
 
     static String pressControlRejection(JSONObject request, List<AccessibilityNodeSnapshot> nodes,
-                                        List<Rect> passwords, float x, float y, String source) {
+                                        List<Rect> passwords, float x, float y, String source) throws org.json.JSONException {
         for (Rect password : passwords) {
             if (password.contains((int) x, (int) y)) return "excluded_password";
         }
         if (request.optBoolean("single_finger_press", true)) {
-            return holdControlAtPoint(nodes, x, y, source) ? "excluded_single_finger_control" : null;
+            return holdControlAtPoint(nodes, x, y, source, (float) request.getDouble("density"))
+                    ? "excluded_single_finger_control" : null;
         }
         return legacyHoldControlAtPoint(nodes, x, y, source) ? "excluded_hold_control" : null;
     }
 
     static boolean holdControlAtPoint(List<AccessibilityNodeSnapshot> nodes, float x, float y, String source) {
+        return holdControlAtPoint(nodes, x, y, source, 1f);
+    }
+
+    private static boolean touches(Rect bounds, float x, float y, float radius) {
+        float dx = Math.max(0, Math.max(bounds.left - x, x - bounds.right));
+        float dy = Math.max(0, Math.max(bounds.top - y, y - bounds.bottom));
+        return !bounds.isEmpty() && dx * dx + dy * dy <= radius * radius;
+    }
+
+    private static boolean holdControlAtPoint(List<AccessibilityNodeSnapshot> nodes, float x, float y,
+                                               String source, float density) {
         int px = (int) x, py = (int) y;
+        float radius = HOLD_RADIUS_DP * density;
+        float iconLimit = ICON_LIMIT_DP * density;
+        boolean nearbyControl = false;
+        boolean readableText = false;
+        boolean largeImage = false;
+        boolean videoHit = false;
+        boolean nearVideoControl = false;
         // Both readers supply preorder snapshots. A preceding node at the same depth is a sibling.
         List<AccessibilityNodeSnapshot> ancestors = new ArrayList<>();
         for (AccessibilityNodeSnapshot node : nodes) {
@@ -805,11 +834,9 @@ public final class RootNodeCaptureMain {
                 boolean button = isActionMenuControlClass(node.className) || role.endsWith("switch")
                         || role.endsWith("checkbox") || role.endsWith("tabview")
                         || role.endsWith("navigationbaritemview") || role.endsWith("bottomnavigationitemview");
-                if (hit && node.enabled && (node.editable || node.rangeControl || node.setProgress
-                        || (interactive && (button && !imageButton
-                        || role.endsWith("seekbar") || role.endsWith("slider")
+                if (hit && node.enabled && (node.editable || (interactive && (button && !imageButton
                         || role.endsWith("spinner") || role.endsWith("ratingbar"))))) return true;
-                if (hit && node.enabled && interactive && isMediaSurface(role)
+                if (hit && node.enabled && interactive && (role.endsWith("mapview") || role.endsWith("webview"))
                         && !hasContentDescendantAtPoint(nodes, node, px, py, source)) return true;
 
                 String text = normalizeHoldText(node.text);
@@ -818,15 +845,37 @@ public final class RootNodeCaptureMain {
                 boolean speed = VIDEO_SPEED_HOLD_PROMPTS.contains(text) || VIDEO_SPEED_HOLD_PROMPTS.contains(description);
                 boolean camera = CAMERA_CAPTURE_PROMPTS.contains(text) || CAMERA_CAPTURE_PROMPTS.contains(description);
                 boolean menu = isActionMenuPrompt(text) || isActionMenuPrompt(description);
-                if (hit && (interactive || node.editable)) {
-                    if (voice && (button || node.editable
-                            || node.clickable && containsHoldLabel(description) && text.isEmpty())) return true;
-                    if ((speed && (button || VIDEO_SPEED_HOLD_PROMPTS.contains(description)
-                            || text.startsWith("长按") || text.startsWith("按住")))
-                            || (node.enabled && camera && (button || node.clickable && !role.endsWith("textview")))) {
-                        return true;
+                boolean compact = node.bounds.width() <= iconLimit && node.bounds.height() <= iconLimit;
+                boolean image = role.endsWith("imageview") || imageButton;
+                boolean video = isVideoSurface(role);
+                boolean like = LIKE_ACTION.matcher(description).matches() || LIKE_ACTION.matcher(text).matches();
+                if (hit && !video && !button) {
+                    readableText |= !text.isEmpty() && !image && !speed && !like && !HOLD_PROMPTS.contains(text);
+                    largeImage |= !compact && (image || isImageDescription(node.contentDescription));
+                }
+                if (touches(node.bounds, x, y, radius)) {
+                    if (node.enabled && video && (interactive || node.bounds.width() >= 120 * density
+                            && node.bounds.height() >= 90 * density)) {
+                        videoHit |= hit;
+                        nearbyControl |= !hit;
                     }
-                    if (node.enabled && menu && button) return true;
+                    boolean icon = compact && interactive && isCompactIcon(node, role, image, text, description);
+                    boolean slider = node.rangeControl || node.setProgress
+                            || interactive && (role.endsWith("seekbar") || role.endsWith("slider"));
+                    boolean voiceControl = voice && (button || node.editable
+                            || node.clickable && containsHoldLabel(description) && text.isEmpty());
+                    boolean speedControl = speed && (button || VIDEO_SPEED_HOLD_PROMPTS.contains(description)
+                            || text.startsWith("长按") || text.startsWith("按住") || role.equals("android.view.view"));
+                    boolean shutter = camera && (button || node.clickable && !role.endsWith("textview"));
+                    boolean likeControl = like && (button || LIKE_ACTION.matcher(description).matches());
+                    // Explicit speed/voice prompts can remain active while reported disabled.
+                    boolean explicitHold = (interactive || node.editable) && (voiceControl || speedControl);
+                    if (explicitHold || node.enabled && (icon || slider || interactive && (shutter || likeControl))) {
+                        if (hit) return true;
+                        nearbyControl = true;
+                        nearVideoControl |= touches(node.bounds, x, y, 4 * density);
+                    }
+                    if (hit && node.enabled && menu && button && (interactive || node.editable)) return true;
                 }
                 if (voice || speed || camera || menu) {
                     long labelArea = (long) node.bounds.width() * node.bounds.height();
@@ -836,19 +885,39 @@ public final class RootNodeCaptureMain {
                         if (parent.depth + 1 != childDepth) break;
                         long parentArea = (long) parent.bounds.width() * parent.bounds.height();
                         if (!parent.bounds.contains(node.bounds) || labelArea <= 0 || parentArea > labelArea * 16L) break;
-                        if (!parent.visible || !source.equals(parent.packageName) || !parent.bounds.contains(px, py)) continue;
+                        if (!parent.visible || parent.password || !source.equals(parent.packageName)) continue;
                         boolean parentButton = isActionMenuControlClass(parent.className);
                         boolean parentInteractive = parent.clickable || parent.longClickable;
+                        if (!parent.bounds.contains(px, py)) {
+                            if (parentInteractive && (speed || parentButton && (voice || camera || like))
+                                    && touches(parent.bounds, x, y, radius)) nearbyControl = true;
+                            continue;
+                        }
                         if (voice && (parent.editable || parentInteractive && (parentButton
                                 || parent.clickable && (hit && (!HOLD_PROMPTS.contains(text) || !description.isEmpty()))))) return true;
                         if (speed && parentInteractive && (hit || parentButton)) return true;
+                        if (speed && parentInteractive && touches(node.bounds, x, y, radius)) nearbyControl = true;
                         if (node.enabled && parent.enabled && parentInteractive && parentButton && (camera || menu)) return true;
                     }
                 }
             }
             ancestors.add(node);
         }
-        return false;
+        // A comment can be a sibling of the playback surface. Resolve soft hits after all siblings.
+        if (videoHit) return !readableText || nearVideoControl;
+        return nearbyControl && !readableText && !largeImage;
+    }
+
+    private static boolean isCompactIcon(AccessibilityNodeSnapshot node, String role, boolean image,
+                                         String text, String description) {
+        if (image || PROFILE_CONTROL.matcher(description).find()) return true;
+        String id = normalizeHoldText(node.viewId);
+        if (PROFILE_CONTROL.matcher(id.substring(id.lastIndexOf('/') + 1)).find()) return true;
+        if (role.endsWith("textview")) return false;
+        if (!text.isEmpty()) return PROFILE_CONTROL.matcher(text).find();
+        return node.clickable && role.equals("android.view.view")
+                && node.bounds.width() <= 2 * node.bounds.height()
+                && node.bounds.height() <= 2 * node.bounds.width();
     }
 
     private static boolean isActionMenuPrompt(String label) {
@@ -856,8 +925,12 @@ public final class RootNodeCaptureMain {
     }
 
     private static boolean isMediaSurface(String role) {
-        return role.endsWith("mapview") || role.endsWith("surfaceview") || role.endsWith("textureview")
-                || role.endsWith("videoview") || role.endsWith("playerview") || role.endsWith("webview")
+        return role.endsWith("mapview") || role.endsWith("webview") || isVideoSurface(role);
+    }
+
+    private static boolean isVideoSurface(String role) {
+        return role.endsWith("surfaceview") || role.endsWith("textureview")
+                || role.endsWith("videoview") || role.endsWith("playerview")
                 || role.endsWith("videoplayer") || role.endsWith("mediaplayer");
     }
 
@@ -1049,19 +1122,22 @@ public final class RootNodeCaptureMain {
 
     private static void traverse(AccessibilityNodeInfo node, int depth, boolean web,
                                  List<AccessibilityNodeSnapshot> nodes, List<Rect> passwords,
-                                 long started, boolean pointOnly, float x, float y) throws IOException {
+                                 long started, boolean pointOnly, float x, float y, float radius) throws IOException {
         if (depth > 64 || nodes.size() >= 4000 || SystemClock.uptimeMillis() - started > 1000L) {
             throw new IOException("Active window node traversal exceeded limit");
         }
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
-        if (pointOnly && !bounds.contains((int) x, (int) y)) return;
+        if (pointOnly && !bounds.contains((int) x, (int) y)
+                && (radius == 0 || !touches(bounds, x, y, radius))) return;
         if (node.isPassword()) {
             passwords.add(bounds);
             return;
         }
         String className = string(node.getClassName());
-        boolean childPointOnly = pointOnly && !"android.widget.TextView".equals(className)
+        boolean nearbyWrapper = radius > 0 && (node.isClickable() || node.isLongClickable())
+                && bounds.width() <= 24 * radius && bounds.height() <= 8 * radius;
+        boolean childPointOnly = pointOnly && !nearbyWrapper && !"android.widget.TextView".equals(className)
                 && !node.isEditable() && !isActionMenuControlClass(className);
         boolean insideWeb = web || "android.webkit.WebView".equals(className);
         int count = node.getChildCount();
@@ -1079,7 +1155,7 @@ public final class RootNodeCaptureMain {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child == null) continue;
             try {
-                traverse(child, depth + 1, insideWeb, nodes, passwords, started, childPointOnly, x, y);
+                traverse(child, depth + 1, insideWeb, nodes, passwords, started, childPointOnly, x, y, radius);
             } finally {
                 child.recycle();
             }

@@ -215,6 +215,7 @@ public final class PressPreviewHandoffTest {
 
     @Test public void portalCannotOverrideAnInFlightHoldControlExclusion() throws Exception {
         checkPortalControlResult("excluded_hold_control", false, false);
+        checkPortalControlResult("excluded_single_finger_control", false, false);
     }
 
     @Test public void earlyPortalWaitsForEveryExplicitRejectionAndWindowUnknown() throws Exception {

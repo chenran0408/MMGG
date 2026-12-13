@@ -24,6 +24,69 @@ public final class SystemUiAgentTest {
                 + "</root></hierarchy>"), "com.tencent.mm");
     }
 
+    @Test public void avatarUsesDisplayDensityWhileLargePhotosAndMessagesRemainSelectable() throws Exception {
+        for (String attribute : List.of("content-desc=\"用户头像\"", "text=\"作者主页\"", "content-desc=\"关注\"",
+                "resource-id=\"feed:id/user_avatar\"", "resource-id=\"feed:id/profile_photo\"")) {
+            String icon = "<node class=\"android.view.View\" clickable=\"true\" " + attribute
+                    + " bounds=\"[330,480][510,660]\"/>";
+            for (int x : List.of(400, 300)) {
+                assertEquals(attribute, "excluded_single_finger_control", RootUiAgentCapture.select(
+                        request(true, true).put("x", x), "com.tencent.mm", nodes(icon)).optString("reason"));
+            }
+            assertEquals("no_text", RootUiAgentCapture.select(request(true, true).put("x", 290),
+                    "com.tencent.mm", nodes(icon)).optString("reason"));
+            String message = "<node class=\"android.widget.TextView\" text=\"独立消息\" bounds=\"[0,500][720,542]\"/>";
+            assertEquals("独立消息", RootUiAgentCapture.select(request(true, true).put("y", 521),
+                    "com.tencent.mm", nodes(message + icon)).getString("text"));
+        }
+        String photo = "<node class=\"android.widget.ImageView\" clickable=\"true\" bounds=\"[20,200][900,1200]\"/>";
+        String button = "<node class=\"android.widget.ImageView\" clickable=\"true\" bounds=\"[910,480][1060,630]\"/>";
+        for (int x : List.of(300, 885)) {
+            assertEquals("image", RootUiAgentCapture.select(request(true, true).put("x", x),
+                    "com.tencent.mm", nodes(photo + button)).getString("kind"));
+        }
+    }
+
+    @Test public void videoProtectsSideGesturesButAllowsCommentAndTwoFingerImageLookup() throws Exception {
+        String avatar = "<node class=\"android.widget.ImageView\" clickable=\"true\" bounds=\"[1230,480][1380,630]\"/>";
+        for (String role : List.of("android.view.SurfaceView", "android.view.TextureView", "vendor.PlayerView")) {
+            String video = "<node class=\"" + role + "\" bounds=\"[0,0][1440,3000]\"/>";
+            for (int x : List.of(5, 720, 1200, 1300, 1438)) {
+                assertEquals(role, "excluded_single_finger_control", RootUiAgentCapture.select(
+                        request(true, true).put("x", x), "com.tencent.mm", nodes(video + avatar)).optString("reason"));
+            }
+            assertEquals("excluded_single_finger_control", RootUiAgentCapture.select(request(true, true)
+                    .put("y", 3024), "com.tencent.mm", nodes(video)).optString("reason"));
+            String comment = "<node class=\"android.widget.TextView\" text=\"独立评论或字幕\" bounds=\"[200,480][990,630]\"/>";
+            assertEquals("独立评论或字幕", RootUiAgentCapture.select(request(true, true), "com.tencent.mm",
+                    nodes(video + comment)).getString("text"));
+            JSONObject two = request(true, true).put("single_finger_press", false);
+            assertEquals("no_text", RootUiAgentCapture.select(two, "com.tencent.mm", nodes(video)).getString("reason"));
+            assertEquals("image", RootUiAgentCapture.select(two.put("x", 1300), "com.tencent.mm",
+                    nodes(video + avatar)).getString("kind"));
+        }
+    }
+
+    @Test public void videoCaptionWinsExceptImmediatelyBesideAvatar() throws Exception {
+        String video = "<node class=\"android.view.TextureView\" bounds=\"[0,0][1440,3000]\"/>";
+        String avatar = "<node class=\"android.widget.ImageView\" clickable=\"true\" bounds=\"[1230,480][1380,630]\"/>";
+        String caption = "<node class=\"android.widget.TextView\" text=\"字幕卡片\" bounds=\"[120,480][1230,630]\"/>";
+        List<AccessibilityNodeSnapshot> parsed = nodes(video + caption + avatar);
+        assertEquals("字幕卡片", RootUiAgentCapture.select(request(true, true).put("x", 1200),
+                "com.tencent.mm", parsed).getString("text"));
+        assertEquals("excluded_single_finger_control", RootUiAgentCapture.select(request(true, true)
+                .put("x", 1221), "com.tencent.mm", parsed).optString("reason"));
+    }
+
+    @Test public void speedLabelUsesClickableParentFootprint() throws Exception {
+        String control = "<node class=\"android.widget.FrameLayout\" clickable=\"true\" bounds=\"[330,450][560,650]\">"
+                + "<node class=\"android.widget.TextView\" text=\"按住倍速播放\" bounds=\"[350,500][540,600]\"/></node>";
+        assertEquals("excluded_single_finger_control", RootUiAgentCapture.select(request(true, true),
+                "com.tencent.mm", nodes(control)).optString("reason"));
+        assertEquals("no_text", RootUiAgentCapture.select(request(true, true).put("x", 280),
+                "com.tencent.mm", nodes(control)).optString("reason"));
+    }
+
     @Test public void rawViewMessageUsesExistingTextSelection() throws Exception {
         List<AccessibilityNodeSnapshot> parsed = nodes("<node class=\"android.widget.FrameLayout\" bounds=\"[0,0][1440,3200]\">"
                 + "<node class=\"android.widget.TextView\" bounds=\"[200, 500][1200, 650]\" text=\"sample message\" long-clickable=\"true\"/>"
