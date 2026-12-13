@@ -140,6 +140,9 @@ internal fun toolbarSlotCount(width: Int, minimum: Int, target: Int): Int {
 internal fun naturalPanelHeight(body: Int, header: Int, footer: Int, spacing: Int, limit: Int) =
     minOf(body + header + footer + spacing, limit)
 
+internal fun bigBangHeaderCount(total: Int, selected: Int, hasSelection: Boolean): String =
+    if (hasSelection) "已选 $selected / $total" else "$total 字"
+
 // Each side of the inline header needs two 48 dp buttons plus their gap.
 internal fun bigBangHeaderNeedsStack(panelWidth: Dp, horizontalInsets: Dp, fontScale: Float): Boolean {
     val columnWidth = (panelWidth - horizontalInsets - 28.dp) / 3
@@ -426,7 +429,7 @@ internal fun BigBangOverlayContent(
                                         .coerceIn(-maxOffsetY.value, maxOffsetY.value)
                                 }
                             },
-                            stackedTitle = stackedTitle,
+                            stackedTitle = false,
                             leading = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     BigBangIconAction(
@@ -445,24 +448,15 @@ internal fun BigBangOverlayContent(
                                 }
                             },
                             center = {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    if (!compactHeight) Text(
-                                        text = stringResource(R.string.bigbang_overlay_title),
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = if (hasTextSelection) "已选 $selectedCharacterCount / $totalCharacterCount"
-                                            else "共 $totalCharacterCount 字符",
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        style = counterStyle,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                Text(
+                                    text = bigBangHeaderCount(
+                                        totalCharacterCount, selectedCharacterCount, hasTextSelection,
+                                    ),
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    style = counterStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             },
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

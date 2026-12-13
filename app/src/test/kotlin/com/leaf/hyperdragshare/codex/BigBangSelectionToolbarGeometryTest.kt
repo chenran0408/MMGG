@@ -10,6 +10,12 @@ import androidx.compose.ui.unit.dp
 
 class BigBangSelectionToolbarGeometryTest {
     @Test
+    fun compactHeaderShowsOnlyTheSelectionCount() {
+        assertEquals("18 字", bigBangHeaderCount(18, 0, false))
+        assertEquals("已选 3 / 18", bigBangHeaderCount(18, 3, true))
+    }
+
+    @Test
     fun headerStacksWhenWidthOrFontScaleLeavesTooLittleSpaceForItsControls() {
         assertTrue(bigBangHeaderNeedsStack(250.dp, 0.dp, 1.3f))
         assertFalse(bigBangHeaderNeedsStack(380.dp, 0.dp, 1.3f))

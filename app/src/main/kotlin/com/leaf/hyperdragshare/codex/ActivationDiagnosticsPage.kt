@@ -35,10 +35,10 @@ internal fun diagnosticImpact(snapshot: ActivationSnapshot?, status: ActivationP
         }
         snapshot.portalRootDaemonUnreachable -> "按压取词无法连接 Root 守护进程。请检查手机上已安装的 Root 版本，或导出诊断 ZIP。"
         status.portalNeedsReload -> when {
-            snapshot.injection == ActivationEvidence.UNAVAILABLE -> "传送门取词与拖拽受影响，当前版本的模块注入不可用。"
-            snapshot.portalService == ActivationEvidence.UNAVAILABLE -> "传送门服务不可用，取词与拖拽受影响。"
-            snapshot.rootInput == ActivationEvidence.UNAVAILABLE -> "按压取词受影响，触摸输入不可用。"
-            else -> "按压取词受影响，取词服务不可用。"
+        snapshot.injection == ActivationEvidence.UNAVAILABLE -> "传送门取词与拖拽受影响，当前版本的模块注入不可用。重载小米传送门与 AI 引擎，并核对 LSPosed 作用域。"
+            snapshot.portalService == ActivationEvidence.UNAVAILABLE -> "传送门服务不可用，取词与拖拽受影响。重载小米传送门与 AI 引擎。"
+            snapshot.rootInput == ActivationEvidence.UNAVAILABLE -> "按压取词受影响，触摸输入不可用。重载小米传送门后重新检查。"
+            else -> "按压取词受影响，取词服务不可用。重载小米传送门与 AI 引擎后重新检查。"
         }
         status.hasUnknown -> status.homeSummary ?: "部分依赖待确认，请重新检查。"
         else -> status.homeSummary
@@ -102,12 +102,12 @@ internal fun ActivationDiagnosticsPage(
             AppCard(Modifier.nextCard()) {
                 SettingsNavigationPreference(
                     title = RuntimeAction.ReloadApps.title,
-                    summary = "根据传送门和复制直达开关重载传送门或 AI 引擎",
+                    summary = "重载小米传送门与 AI 引擎",
                     icon = MiuixIcons.Symbol.Refresh.toImageVector(),
                     onClick = { runtimeAction = RuntimeAction.ReloadApps },
                 )
                 SettingsNavigationPreference(
-                    title = RuntimeAction.Android.title,
+                    title = "软重启 Android",
                     icon = MiuixIcons.Symbol.Power.toImageVector(),
                     onClick = { runtimeAction = RuntimeAction.Android },
                 )

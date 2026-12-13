@@ -710,7 +710,7 @@ object StashOverlayPanel {
                             else Modifier.fillMaxSize())
                             .graphicsLayer { alpha = if (dragAside || (draggingContent && embedded != null)) 0f else 1f }
                             .clip(RoundedCornerShape(24.dp))
-                            .background(MiuixTheme.colorScheme.surface)
+                            .background(MiuixTheme.colorScheme.surface.copy(alpha = .94f))
                             .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(
                                 alpha = if (dark) .28f else .16f), RoundedCornerShape(24.dp))
                             .padding(gap),

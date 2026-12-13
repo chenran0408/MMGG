@@ -9,6 +9,9 @@ import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -190,7 +193,7 @@ final class MoreAppsOverlayController {
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(10), dp(12), dp(10));
-        panel.setBackground(roundRect(palette.panel, dp(20)));
+        panel.setBackground(roundRect(palette.panel, dp(26), palette.chipBorder));
         panel.setOnClickListener(v -> { });
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
                 -1, -1, Gravity.CENTER);
@@ -214,16 +217,20 @@ final class MoreAppsOverlayController {
         search.setTextColor(palette.primaryText);
         search.setTextSize(15f);
         search.setPadding(dp(12), 0, dp(12), 0);
-        search.setBackground(roundRect(palette.search, dp(12)));
+        search.setBackground(roundRect(palette.search, dp(24), palette.chipBorder));
+        search.setCompoundDrawablesWithIntrinsicBounds(new ActionIcon(ActionIcon.SEARCH), null, null, null);
+        search.setCompoundDrawablePadding(dp(8));
         search.setMinimumHeight(dp(48));
         searchHost.addView(search, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button clear = tab("清除");
+        Button clear = tab("");
+        clear.setCompoundDrawablesWithIntrinsicBounds(new ActionIcon(ActionIcon.CLEAR), null, null, null);
         clear.setContentDescription("清除搜索与筛选");
         clear.setMinimumHeight(dp(48));
         clear.setMinimumWidth(dp(48));
         clear.setVisibility(View.GONE);
         searchHost.addView(clear, new LinearLayout.LayoutParams(-2, -2));
-        Button close = tab("×");
+        Button close = tab("");
+        close.setCompoundDrawablesWithIntrinsicBounds(new ActionIcon(ActionIcon.CLOSE), null, null, null);
         close.setContentDescription("关闭更多应用");
         close.setTextSize(22f);
         close.setMinimumHeight(dp(48));
@@ -896,7 +903,63 @@ final class MoreAppsOverlayController {
         return drawable;
     }
 
+    private GradientDrawable roundRect(int color, int radius, int stroke) {
+        GradientDrawable drawable = roundRect(color, radius);
+        drawable.setStroke(dp(1), stroke);
+        return drawable;
+    }
+
     private int dp(float value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
+
+    private final class ActionIcon extends android.graphics.drawable.Drawable {
+        static final int SEARCH = 0;
+        static final int CLEAR = 1;
+        static final int CLOSE = 2;
+        private final int kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        ActionIcon(int kind) {
+            this.kind = kind;
+            int size = dp(20);
+            setBounds(0, 0, size, size);
+            paint.setColor(palette.secondaryText);
+            paint.setStrokeWidth(dp(1.8f));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStyle(Paint.Style.STROKE);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            canvas.save();
+            canvas.translate(bounds.left, bounds.top);
+            float size = bounds.width();
+            if (kind == SEARCH) {
+                canvas.drawCircle(size * .42f, size * .42f, size * .25f, paint);
+                canvas.drawLine(size * .61f, size * .61f, size * .84f, size * .84f, paint);
+            } else if (kind == CLOSE) {
+                canvas.drawLine(size * .28f, size * .28f, size * .72f, size * .72f, paint);
+                canvas.drawLine(size * .72f, size * .28f, size * .28f, size * .72f, paint);
+            } else {
+                Path funnel = new Path();
+                funnel.moveTo(size * .18f, size * .25f);
+                funnel.lineTo(size * .82f, size * .25f);
+                funnel.lineTo(size * .58f, size * .52f);
+                funnel.lineTo(size * .58f, size * .78f);
+                funnel.lineTo(size * .42f, size * .68f);
+                funnel.lineTo(size * .42f, size * .52f);
+                funnel.close();
+                canvas.drawPath(funnel, paint);
+                canvas.drawLine(size * .68f, size * .76f, size * .86f, size * .94f, paint);
+                canvas.drawLine(size * .86f, size * .76f, size * .68f, size * .94f, paint);
+            }
+            canvas.restore();
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     private final class PanelRoot extends FrameLayout {
         private final OnBackInvokedCallback close;
         private final OnBackInvokedCallback back = this::handleBack;
@@ -1100,12 +1163,12 @@ final class MoreAppsOverlayController {
             super(context);
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER);
-            setPadding(dp(4), dp(6), dp(4), dp(4));
-            setBackground(roundRect(palette.cell, dp(10)));
-            setMinimumHeight(dp(98));
+            setPadding(dp(5), dp(7), dp(5), dp(6));
+            setBackground(roundRect(palette.cell, dp(15), palette.chipBorder));
+            setMinimumHeight(dp(104));
             icon = new ImageView(context);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            addView(icon, new LayoutParams(dp(48), dp(48)));
+            addView(icon, new LayoutParams(dp(52), dp(52)));
             label = new TextView(context);
             label.setTextColor(palette.primaryText);
             label.setTextSize(11f);

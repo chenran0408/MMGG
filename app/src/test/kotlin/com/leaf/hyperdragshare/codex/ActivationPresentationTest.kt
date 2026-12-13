@@ -203,6 +203,23 @@ class ActivationPresentationTest {
     }
 
     @Test
+    fun actionSummariesNameTheReloadOrRestartScope() {
+        val ready = snapshot()
+        val injectionFailure = activationPresentation(
+            ready.copy(injection = ActivationEvidence.UNAVAILABLE), false, true, true,
+        )
+        assertTrue(injectionFailure.homeSummary.orEmpty().contains("重载小米传送门与 AI 引擎"))
+
+        val pendingEnable = activationPresentation(ready.copy(
+            portalEnabled = false,
+            pendingPortalEnabled = true,
+            injection = ActivationEvidence.NOT_APPLICABLE,
+            portalRoot = ActivationEvidence.NOT_APPLICABLE,
+        ), false, true, true)
+        assertTrue(pendingEnable.homeSummary.orEmpty().contains("软重启 Android"))
+    }
+
+    @Test
     fun unconnectedMissingAndDisabledPortalHaveDifferentGuidance() {
         val disconnected = snapshot().copy(injection = ActivationEvidence.UNKNOWN,
             portalService = ActivationEvidence.UNKNOWN, portalRoot = ActivationEvidence.UNKNOWN)

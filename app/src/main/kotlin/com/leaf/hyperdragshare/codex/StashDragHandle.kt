@@ -171,7 +171,7 @@ internal suspend fun startStashDrag(view: View, entries: List<StashStore.Entry>,
     }
 }
 
-private fun decodeDragThumbnail(file: File): Bitmap {
+internal fun decodeDragThumbnail(file: File): Bitmap {
     val edgeLimit = 256
     return ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
         decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)

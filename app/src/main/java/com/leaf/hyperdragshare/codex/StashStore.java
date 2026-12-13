@@ -140,15 +140,20 @@ public final class StashStore implements AutoCloseable {
 
     private static final String NEWEST_FIRST = "created_at DESC, rowid DESC";
 
-    record DockSnapshot(int count, Entry latest) {}
+    record DockSnapshot(int count, List<Entry> recent) {}
 
     DockSnapshot dockSnapshot() throws IOException {
         // Read count and drag source in the same snapshot without materializing the shelf.
         String query = "SELECT " + String.join(", ", COLUMNS) + ", (SELECT count(*) FROM " + TABLE
-                + ") FROM " + TABLE + " ORDER BY " + NEWEST_FIRST + " LIMIT 1";
+                + ") FROM " + TABLE + " ORDER BY " + NEWEST_FIRST + " LIMIT 3";
         try (Cursor cursor = database.getReadableDatabase().rawQuery(query, null)) {
-            return cursor.moveToFirst() ? new DockSnapshot(cursor.getInt(COLUMNS.length), readEntry(cursor))
-                    : new DockSnapshot(0, null);
+            List<Entry> recent = new ArrayList<>(3);
+            int count = 0;
+            while (cursor.moveToNext()) {
+                count = cursor.getInt(COLUMNS.length);
+                recent.add(readEntry(cursor));
+            }
+            return new DockSnapshot(count, recent);
         } catch (SQLiteException error) {
             throw databaseFailure("read stash capsule", error);
         }

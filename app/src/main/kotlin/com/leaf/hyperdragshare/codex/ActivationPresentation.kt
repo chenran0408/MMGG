@@ -72,13 +72,13 @@ internal fun activationPresentation(
         result == null -> null
         pendingSummary != null -> pendingSummary
         restartPending -> "软重启 Android 以应用更改"
-        !serviceConnected -> "LSPosed 服务未连接，请检查模块是否启用"
+        !serviceConnected -> "LSPosed 服务未连接。启用 MMGG 模块后，重启系统界面"
         moduleRoot == ActivationEvidence.UNAVAILABLE -> "请在 Root 管理器中检查 MMGG 授权"
         missingPermissions.isNotEmpty() -> "请允许 MMGG 显示悬浮窗"
         includePortal && portalInstalled == false -> "请安装小米传送门"
         portalRootDaemonUnreachable -> "小米传送门连不上 Root 守护进程"
         portalRoot == ActivationEvidence.UNAVAILABLE -> "请在 Root 管理器中检查小米传送门授权"
-        portalNeedsReload -> "请重载小米传送门并检查作用域"
+        portalNeedsReload -> "重载小米传送门与 AI 引擎后重新检查作用域"
         else -> null
     }
     val homeState = when {

@@ -29,7 +29,7 @@ import java.time.Duration
 class StashIslandDockTest {
     private val app: Context = RuntimeEnvironment.getApplication()
     private var metrics = StashIslandGeometryTest.metrics(400, 800, 24, null)
-    private var capsule: TextView? = null
+    private var capsule: android.widget.FrameLayout? = null
     private var additions = 0
     private var removals = 0
     private var updates = 0
@@ -39,7 +39,7 @@ class StashIslandDockTest {
             "getCurrentWindowMetrics" -> metrics
             "addView" -> {
                 assertNull(capsule)
-                capsule = args[0] as TextView
+                capsule = args[0] as android.widget.FrameLayout
                 val params = args[1] as WindowManager.LayoutParams
                 assertEquals(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, params.type)
                 assertEquals(0, params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
@@ -67,14 +67,14 @@ class StashIslandDockTest {
         val dock = StashIslandCapsuleOverlay(app, windows) { _, _, _ -> fail() }
         fun render(count: Int = 3, enabled: Boolean = true, allowed: Boolean = true,
                    awake: Boolean = true, unlocked: Boolean = true, panel: Boolean = false, inbound: Boolean = false) {
-            dock.render(StashStore.DockSnapshot(count, null), enabled, allowed, awake, unlocked, panel, inbound, false)
+            dock.render(StashStore.DockSnapshot(count, emptyList()), enabled, allowed, awake, unlocked, panel, inbound, false)
         }
         render(0)
         assertNull(capsule)
         render(1)
-        assertEquals("中转站 · 1", capsule!!.text)
+        assertEquals("中转站 · 1", (capsule!!.getChildAt(0) as TextView).text)
         render()
-        assertEquals("中转站 · 3", capsule!!.text)
+        assertEquals("中转站 · 3", (capsule!!.getChildAt(0) as TextView).text)
         assertEquals(1, additions)
         for (hide in listOf<() -> Unit>({ render(enabled = false) }, { render(allowed = false) },
                 { render(awake = false) }, { render(unlocked = false) }, { render(panel = true) }, { render(inbound = true) })) {
@@ -97,6 +97,52 @@ class StashIslandDockTest {
         render(0)
         assertNull(capsule)
         assertEquals(additions, removals)
+    }
+
+    @Test fun expandedCardsDragIndividuallyAndUpwardSwipesCollapseThenDismiss() {
+        val looper = shadowOf(Looper.getMainLooper())
+        val dragged = mutableListOf<String>()
+        val dock = StashIslandCapsuleOverlay(app, windows) { _, entry, _ -> dragged.add(entry.id) }
+        StashStore(app).use { store ->
+            val entries = (1..4).map { store.addText("item $it") }
+            dock.render(store.dockSnapshot(), true, true, true, true, false, false, false)
+            val view = capsule!!
+            var down = 0L
+            fun touch(action: Int, y: Float) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (action == MotionEvent.ACTION_DOWN) down = now
+                val event = MotionEvent.obtain(down, now, action, view.width / 2f, y, 0)
+                view.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            fun expand() {
+                view.getChildAt(0).performClick()
+                looper.idleFor(Duration.ofMillis(320))
+            }
+            expand()
+            val cards = view.findViewWithTag<android.view.ViewGroup>("recent")
+            assertEquals(3, cards.childCount)
+            repeat(cards.childCount) { index ->
+                val card = cards.getChildAt(index)
+                val y = cards.top + card.top + card.height / 2f
+                touch(MotionEvent.ACTION_DOWN, y)
+                looper.idleFor(Duration.ofMillis(650))
+                touch(MotionEvent.ACTION_UP, y)
+            }
+            assertEquals(entries.takeLast(3).reversed().map { it.id }, dragged)
+            fun swipe(distance: Float) {
+                touch(MotionEvent.ACTION_DOWN, 150f)
+                touch(MotionEvent.ACTION_MOVE, 150f - distance)
+                touch(MotionEvent.ACTION_UP, 150f - distance)
+                looper.idleFor(Duration.ofMillis(320))
+            }
+            swipe(32f)
+            assertEquals(104, view.width)
+            expand()
+            swipe(96f)
+            assertNull(capsule)
+            assertEquals(4, store.listEntries().size)
+        }
     }
 
     @Implements(value = StashOverlayPanel::class, isInAndroidSdk = false)
@@ -123,11 +169,12 @@ class StashIslandDockTest {
         StashStore(app).use { store ->
             val dragged = mutableListOf<StashStore.Entry>()
             var held: (() -> Boolean)? = null
+            var touchDownTime = 0L
             val dock = StashIslandCapsuleOverlay(app, windows) { view, latest, permission ->
                 held = permission
                 runBlocking {
                     startStashDrag(view, listOf(latest), -1, 0, { source, clip, shadow, flags ->
-                        assertSame(capsule, source)
+                        assertSame(capsule, source.rootView)
                         assertNotNull(StashDragContract.session(clip.description))
                         val size = android.graphics.Point()
                         shadow.onProvideShadowMetrics(size, android.graphics.Point())
@@ -148,8 +195,10 @@ class StashIslandDockTest {
             fun refresh(saved: Boolean) {
                 dock.render(store.dockSnapshot(), true, true, true, true, false, false, saved)
             }
-            fun touch(action: Int) {
-                val event = MotionEvent.obtain(0, 0, action, 20f, 16f, 0)
+            fun touch(action: Int, x: Float = 20f, y: Float = 16f) {
+                val eventTime = android.os.SystemClock.uptimeMillis()
+                if (action == MotionEvent.ACTION_DOWN) touchDownTime = eventTime
+                val event = MotionEvent.obtain(touchDownTime, eventTime, action, x, y, 0)
                 capsule!!.dispatchTouchEvent(event)
                 event.recycle()
             }
@@ -157,13 +206,25 @@ class StashIslandDockTest {
             store.addText("older")
             val text = store.addText("latest")
             refresh(true)
-            assertEquals("已存入 · 2", capsule!!.text)
+            assertEquals("已存入 · 2", (capsule!!.getChildAt(0) as TextView).text)
             looper.idleFor(Duration.ofMillis(1250))
-            assertEquals("中转站 · 2", capsule!!.text)
+            assertEquals("中转站 · 2", (capsule!!.getChildAt(0) as TextView).text)
             touch(MotionEvent.ACTION_DOWN)
             touch(MotionEvent.ACTION_UP)
-            looper.idle()
+            looper.idleFor(Duration.ofMillis(320))
+            assertTrue(capsule!!.width > 112)
+            val cards = capsule!!.findViewWithTag<android.view.ViewGroup>("recent")
+            assertEquals(2, cards.childCount)
+            assertEquals("older", (cards.getChildAt(1) as TextView).text)
+            touch(MotionEvent.ACTION_OUTSIDE)
+            looper.idleFor(Duration.ofMillis(320))
+            assertEquals(104, capsule!!.width)
+            capsule!!.getChildAt(0).performClick()
+            looper.idleFor(Duration.ofMillis(320))
+            capsule!!.findViewWithTag<View>("全部").performClick()
+            looper.idleFor(Duration.ofMillis(320))
             assertSame(app, Panel.opened)
+            assertTrue(dragged.isEmpty())
             Panel.opened = null
             fun hold(entry: StashStore.Entry) {
                 refresh(true)
@@ -173,7 +234,7 @@ class StashIslandDockTest {
                 assertTrue(held!!())
                 touch(MotionEvent.ACTION_UP)
                 assertFalse(held!!())
-                looper.idle()
+                looper.idleFor(Duration.ofMillis(320))
                 assertNull(Panel.opened)
             }
             hold(text)
@@ -186,14 +247,21 @@ class StashIslandDockTest {
             }
             assertEquals(3, dragged.size)
             touch(MotionEvent.ACTION_DOWN)
-            val swipe = MotionEvent.obtain(0, 10, MotionEvent.ACTION_MOVE, 58f, 16f, 0)
-            capsule!!.dispatchTouchEvent(swipe)
-            swipe.recycle()
+            touch(MotionEvent.ACTION_MOVE, 52f)
+            assertTrue(capsule!!.alpha < 1f)
+            touch(MotionEvent.ACTION_UP, 52f)
+            looper.idleFor(Duration.ofMillis(320))
+            assertEquals(1f, capsule!!.alpha, .01f)
+            touch(MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_MOVE, 110f, 16f)
+            touch(MotionEvent.ACTION_UP, 110f, 16f)
+            looper.idleFor(Duration.ofMillis(320))
+            assertEquals(4, store.listEntries().size)
             refresh(false)
             assertNull(capsule)
             store.addText("new")
             refresh(true)
-            assertEquals("已存入 · 5", capsule!!.text)
+            assertEquals("已存入 · 5", (capsule!!.getChildAt(0) as TextView).text)
             store.listEntries().forEach { store.delete(it.id) }
             refresh(false)
             assertNull(capsule)

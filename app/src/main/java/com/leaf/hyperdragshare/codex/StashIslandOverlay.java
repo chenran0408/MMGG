@@ -115,7 +115,7 @@ final class StashIslandOverlay extends FrameLayout implements DisplayManager.Dis
     }
 
     boolean update(float x, float y) {
-        if (!mounted || !isShown() || getWindowVisibility() != VISIBLE || !isLaidOut()) return false;
+        if (!mounted || !ready || !isShown() || getWindowVisibility() != VISIBLE || !isLaidOut()) return false;
         render(geometry.zone(x, y));
         return zone > 0;
     }

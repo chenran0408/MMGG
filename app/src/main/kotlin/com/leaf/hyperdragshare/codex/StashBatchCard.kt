@@ -78,18 +78,18 @@ internal fun StashBatchCard(
     Card(
         modifier.fillMaxWidth().then(
             if (selectedCount > 0) Modifier.border(
-                1.dp, MiuixTheme.colorScheme.primary.copy(alpha = .72f), RoundedCornerShape(16.dp))
+                1.dp, MiuixTheme.colorScheme.primary.copy(alpha = .78f), RoundedCornerShape(20.dp))
             else Modifier
         ),
         colors = CardDefaults.defaultColors(
             color = if (selectedCount > 0) MiuixTheme.colorScheme.primary.copy(alpha = .12f)
-                else MiuixTheme.colorScheme.surfaceContainer,
+                else MiuixTheme.colorScheme.surfaceContainer.copy(alpha = .94f),
         ),
     ) {
         val mixedBatch = batch.any { it.kind == StashStore.KIND_IMAGE } &&
             batch.any { it.kind == StashStore.KIND_TEXT }
         if (mixedBatch && !selectionMode) {
-            Column(Modifier.fillMaxWidth().padding(6.dp)) {
+            Column(Modifier.fillMaxWidth().padding(10.dp)) {
                 val images = batch.filter { it.kind == StashStore.KIND_IMAGE }
                 val texts = batch.filter { it.kind == StashStore.KIND_TEXT }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -113,7 +113,7 @@ internal fun StashBatchCard(
                         else MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         } else {
-            StashDraggableContent(dragEntries, Modifier.fillMaxWidth().padding(6.dp), enabled = enabled,
+            StashDraggableContent(dragEntries, Modifier.fillMaxWidth().padding(10.dp), enabled = enabled,
                 draggable = !selectionMode || selectedCount > 0, startDrag = startDrag, onClick = onClick) {
                 Column {
                     batch.firstOrNull { it.kind == StashStore.KIND_IMAGE }?.let {

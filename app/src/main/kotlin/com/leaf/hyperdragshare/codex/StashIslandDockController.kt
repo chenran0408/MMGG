@@ -107,7 +107,7 @@ internal object StashIslandDockController : SharedPreferences.OnSharedPreference
             val context = app.createDisplayContext(display)
                 .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
             StashIslandCapsuleOverlay(context, context.getSystemService(WindowManager::class.java),
-                ::dragLatest).also { capsule = it }
+                ::dragEntry).also { capsule = it }
         }
         dock.render(snapshot, enabled, Settings.canDrawOverlays(app),
             app.getSystemService(PowerManager::class.java).isInteractive,
@@ -116,9 +116,9 @@ internal object StashIslandDockController : SharedPreferences.OnSharedPreference
         if (inbound == null) saved = false
     }
 
-    private fun dragLatest(view: View, latest: StashStore.Entry, held: () -> Boolean) {
+    private fun dragEntry(view: View, entry: StashStore.Entry, held: () -> Boolean) {
         scope.launch {
-            startStashDrag(view, listOf(latest), Color.WHITE, 0xff19191d.toInt(),
+            startStashDrag(view, listOf(entry), Color.WHITE, 0xff19191d.toInt(),
                 { source, clip, shadow, flags -> source.startDragAndDrop(clip, shadow, null, flags) }, held)
         }
     }
