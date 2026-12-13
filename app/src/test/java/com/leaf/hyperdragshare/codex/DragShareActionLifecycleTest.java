@@ -143,6 +143,7 @@ public final class DragShareActionLifecycleTest {
         assertFalse(controller.replaceActiveImagePayload(otherSource, 120L));
         assertFalse(controller.replaceActiveImagePayload(original, 119L));
         assertTrue(controller.replaceActiveImagePayload(original, 120L));
+        assertFalse("PNG encoder still owns the preview", preview.bitmap.isRecycled());
         mismatchedPreview.recycle();
         assertSame(original, get(session, "payload"));
         assertEquals(2, ImageStagingShadow.callbacks.size());
@@ -150,6 +151,7 @@ public final class DragShareActionLifecycleTest {
         invoke(controller, "finishGestureOnMain", new Class<?>[]{boolean.class}, true);
         previewStage.onStaged(Uri.parse("content://stage/preview-png"));
         idleMain();
+        assertTrue(preview.bitmap.isRecycled());
         assertTrue(ClipboardWriterShadow.requests.isEmpty());
 
         ImageStagingShadow.callbacks.get(1).onStaged(Uri.parse("content://stage/original-gif"));
@@ -175,8 +177,10 @@ public final class DragShareActionLifecycleTest {
         CapturedContent original = CapturedContent.referencedMediaImage(
                 EncodedMedia.decode(ORIGINAL_GIF), bitmap(), "test.app", null);
         assertTrue(controller.replaceActiveImagePayload(original, 121L));
-        previewStage.onStaged(Uri.parse("content://stage/preview-png"));
+        assertFalse(preview.bitmap.isRecycled());
+        previewStage.onFailure(new IOException("preview encoding failed"));
         idleMain();
+        assertTrue(preview.bitmap.isRecycled());
         assertTrue(ClipboardWriterShadow.requests.isEmpty());
         ImageStagingShadow.callbacks.get(1).onStaged(Uri.parse("content://stage/original-gif"));
         idleMain();

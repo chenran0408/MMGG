@@ -1,7 +1,6 @@
 package com.leaf.hyperdragshare.codex;
 
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Outline;
@@ -605,8 +604,8 @@ final class DragShareController {
         CapturedContent previous = current.payload;
         if (previous.hasSourceFile() || !CapturedContent.shouldReplaceImage(previous, replacement)) return false;
         current.payload = replacement;
-        current.stagingGeneration++;
-        if (current.stagingTask != null) current.stagingTask.cancel(false);
+        // An unfinished PNG encoder still reads the preview. Its callback releases it.
+        boolean previewStageFinished = current.stagedUri != null || current.stagingFailed;
         current.stagedUri = null;
         current.stagingFailed = false;
         if (modernPreviewView != null) modernPreviewView.setPreviewContent(replacement);
@@ -615,7 +614,7 @@ final class DragShareController {
             if (image != null) image.setImageBitmap(replacement.bitmap);
             if (thumbnailBadgeView != null) thumbnailBadgeView.setVisibility(View.GONE);
         }
-        recycleOwnedImage(previous);
+        if (previewStageFinished) recycleOwnedImage(previous);
         stageSession(current);
         return true;
     }
@@ -1044,6 +1043,7 @@ final class DragShareController {
             public void onStaged(Uri uri) {
                 mainHandler.post(() -> {
                     if (stageGeneration != stagedSession.stagingGeneration || !acceptsStageResult(stagedSession)) {
+                        if (stageGeneration != stagedSession.stagingGeneration) recycleOwnedImage(stagedPayload);
                         OperationTrace.event(stagedSession.operationId, "stage", "late_ignored", uri);
                         return;
                     }
@@ -1066,7 +1066,10 @@ final class DragShareController {
                         if (stagedSession.pendingTarget != null) {
                             launchPendingShare(stagedSession);
                         }
-                    } else OperationTrace.event(stagedSession.operationId, "stage", "late_ignored");
+                    } else {
+                        if (stageGeneration != stagedSession.stagingGeneration) recycleOwnedImage(stagedPayload);
+                        OperationTrace.event(stagedSession.operationId, "stage", "late_ignored");
+                    }
                 });
             }
         });

@@ -23,7 +23,6 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.LooperMode;
 import org.robolectric.shadows.ShadowContentResolver;
-import org.robolectric.shadows.ShadowLog;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowSystemClock;
 
@@ -930,14 +929,6 @@ public final class PressPreviewHandoffTest {
         Field field = object.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return field;
-    }
-
-    private static String operationMessages() {
-        StringBuilder messages = new StringBuilder();
-        for (ShadowLog.LogItem item : ShadowLog.getLogsForTag("DragShare/Operation")) {
-            messages.append(item.msg).append('\n');
-        }
-        return messages.toString();
     }
 
     /** Accepts BigBang window opens so release-path tests can assert the delivered payload. */

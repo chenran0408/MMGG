@@ -10,7 +10,6 @@ import android.hardware.display.DisplayManager;
 import android.os.PowerManager;
 import android.view.Display;
 import android.view.Gravity;
-import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
