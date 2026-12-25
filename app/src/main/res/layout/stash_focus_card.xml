@@ -101,19 +101,15 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
-        <TextView
+        <ImageView
             android:id="@+id/stash_clear"
-            android:layout_width="wrap_content"
+            android:layout_width="34dp"
             android:layout_height="34dp"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
             android:background="@drawable/stash_island_action"
-            android:gravity="center"
-            android:minWidth="44dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/stash_focus_clear"
-            android:textColor="#E6FFFFFF"
-            android:textSize="12sp" />
+            android:contentDescription="@string/stash_focus_clear"
+            android:padding="7dp"
+            android:src="@drawable/ic_stash_clear" />
     </LinearLayout>
 
     <LinearLayout

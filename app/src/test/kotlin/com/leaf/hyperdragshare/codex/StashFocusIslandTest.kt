@@ -93,7 +93,7 @@ class StashFocusIslandTest {
                 assertNotNull(thumbnail.drawable)
                 assertEquals("缩略图", rows.getChildAt(0).findViewById<TextView>(R.id.stash_summary_0).text)
                 assertEquals("地铁线路", rows.getChildAt(1).findViewById<TextView>(R.id.stash_summary_1).text)
-                assertTrue(view.findViewById<TextView>(R.id.stash_clear).performClick())
+                assertTrue(view.findViewById<ImageView>(R.id.stash_clear).performClick())
                 assertTrue(shadowOf(app).nextStartedActivity.getBooleanExtra("confirm_clear", false))
             }
         }

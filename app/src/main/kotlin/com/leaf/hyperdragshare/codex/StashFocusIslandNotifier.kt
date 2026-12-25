@@ -223,7 +223,7 @@ internal object StashFocusIslandNotifier : SharedPreferences.OnSharedPreferenceC
             putParcelable("miui.focus.action_clear", Notification.Action.Builder(
                 Icon.createWithResource(app, android.R.drawable.ic_menu_delete), "清空", clear).build())
         }
-        val summary = if (preview) "样式预览 · 45 秒后自动关闭" else "长按内容直接拖出，或点此打开"
+        val summary = if (preview) "样式预览 · 45 秒后自动关闭" else "长按内容直接拖出"
         val card = RemoteViews(app.packageName, R.layout.stash_focus_card).apply {
             setImageViewBitmap(R.id.stash_logo, badge())
             setTextViewText(R.id.stash_title, TITLE)
