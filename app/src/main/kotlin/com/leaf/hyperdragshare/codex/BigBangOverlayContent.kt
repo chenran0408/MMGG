@@ -14,19 +14,27 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -46,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +63,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -115,7 +127,7 @@ private fun contrastRatio(first: Color, second: Color): Float {
     return maxOf(a, b) / minOf(a, b)
 }
 
-internal fun chipSelectionColor(primary: Color, surface: Color): Color {
+internal fun chipSelectionColor(primary: Color, surface: Color, surfaceContrast: Float = 3f): Color {
     val lightSurface = surface.luminance() > 0.18f
     val edge = if (lightSurface) Color.Black else Color.White
     val foreground = if (lightSurface) Color.White else Color.Black
@@ -123,7 +135,7 @@ internal fun chipSelectionColor(primary: Color, surface: Color): Color {
     // Keep the accent as close to its theme color as both contrast targets allow.
     for (step in 0..10) {
         val fill = edge.copy(alpha = step / 10f).compositeOver(opaque)
-        if (contrastRatio(fill, foreground) >= 4.5f && contrastRatio(fill, surface) >= 3f) return fill
+        if (contrastRatio(fill, foreground) >= 4.5f && contrastRatio(fill, surface) >= surfaceContrast) return fill
     }
     return edge
 }
@@ -209,6 +221,11 @@ internal fun BigBangOverlayContent(
     onDismissDirect: () -> Unit = {},
     directVisible: Boolean = false,
     directContent: @Composable () -> Unit = {},
+    segmentationMode: BigBangSegmentationMode = BigBangSegmentationMode.Word,
+    onSegmentationModeChanged: (BigBangSegmentationMode) -> Unit = {},
+    smartHint: SmartTextHint? = null,
+    onCopySmartHint: (String) -> Unit = {},
+    showSegmentationModeSwitch: Boolean = true,
 ) {
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val maximumMetrics = rememberOverlayPanelMetrics(panelHeightFraction = panelHeightFraction)
@@ -242,9 +259,11 @@ internal fun BigBangOverlayContent(
     val bottomBarColor = MiuixTheme.colorScheme.surfaceContainer
     val legacyBackgroundColor = MiuixTheme.colorScheme.background.copy(alpha = panelOpacity).toArgb()
     val legacyTextColor = MiuixTheme.colorScheme.onSurface.toArgb()
-    val legacySummaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.toArgb()
     val legacySurfaceColor = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 1f).toArgb()
     val primary = MiuixTheme.colorScheme.primary
+    val legacyUrlColor = remember(primary, legacySurfaceColor) {
+        chipSelectionColor(primary, Color(legacySurfaceColor), surfaceContrast = 4.5f).toArgb()
+    }
     val legacySelectionColor = remember(primary, legacySurfaceColor) {
         chipSelectionColor(primary, Color(legacySurfaceColor)).toArgb()
     }
@@ -319,12 +338,12 @@ internal fun BigBangOverlayContent(
         onDispose { onDismissRequesterChanged(null) }
     }
     LaunchedEffect(Unit) { panelVisible = true }
-    DisposableEffect(legacyBackgroundColor, legacyTextColor, legacySummaryColor,
+    DisposableEffect(legacyBackgroundColor, legacyTextColor, legacyUrlColor,
         legacySurfaceColor, legacySelectionColor, legacyActionColor) {
         onLegacyThemeChanged(
             legacyBackgroundColor,
             legacyTextColor,
-            legacySummaryColor,
+            legacyUrlColor,
             legacySurfaceColor,
             legacySelectionColor,
             legacyActionColor,
@@ -475,6 +494,17 @@ internal fun BigBangOverlayContent(
                                 }
                             },
                         )
+                        AnimatedVisibility(
+                            visible = !isRecognizing && totalCharacterCount > 0 && showSegmentationModeSwitch,
+                            enter = androidx.compose.animation.fadeIn(spring()) + androidx.compose.animation.expandVertically(spring()),
+                            exit = androidx.compose.animation.fadeOut(spring()) + androidx.compose.animation.shrinkVertically(spring()),
+                        ) {
+                            SegmentationModeSwitch(
+                                mode = segmentationMode,
+                                enabled = !isSegmenting && !dismissing && !selectionChanging,
+                                onModeChanged = onSegmentationModeChanged,
+                            )
+                        }
                         if (feedback != null) {
                             Text(feedback, Modifier.fillMaxWidth().heightIn(max = 64.dp)
                                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
@@ -489,6 +519,39 @@ internal fun BigBangOverlayContent(
                             .padding(horizontal = 8.dp, vertical = if (compactHeight) 0.dp else 6.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        val lastSmartHint = remember { mutableStateOf<SmartTextHint?>(null) }
+                        if (smartHint != null) lastSmartHint.value = smartHint
+                        AnimatedVisibility(
+                            visible = smartHint != null && !isRecognizing && !isSegmenting,
+                            enter = androidx.compose.animation.fadeIn(spring()) + androidx.compose.animation.expandVertically(spring()),
+                            exit = androidx.compose.animation.fadeOut(spring()) + androidx.compose.animation.shrinkVertically(spring()),
+                        ) {
+                            lastSmartHint.value?.let { hint ->
+                                val shape = RoundedCornerShape(10.dp)
+                                val hintEnabled = smartHint != null && !dismissing && !selectionChanging && !copying
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                                        .clip(shape)
+                                        .background(panelBackground.copy(alpha = panelOpacity), shape)
+                                        .border(0.5.dp, panelBorder, shape)
+                                        .clickable(enabled = hintEnabled, role = Role.Button) {
+                                            onCopySmartHint(hint.copyValue)
+                                        }
+                                        .semantics { contentDescription = "复制" + hint.badge + "：" + hint.copyValue }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(hint.badge, color = MiuixTheme.colorScheme.primary,
+                                        modifier = Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
+                                        fontSize = 12.sp, maxLines = 1)
+                                    Text(hint.displayValue, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        color = MiuixTheme.colorScheme.onSurface, fontSize = 13.sp)
+                                    Icon(MiuixIcons.Symbol.Copy.toImageVector(), contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
                         if (showDragHandle) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -749,6 +812,54 @@ internal fun BigBangOverlayContent(
                     if (hasTextSelection) {
                         BigBangMoreRow(MiuixIcons.Symbol.Cut.toImageVector(), "拆分选中词语", canSplit) { runAction(BigBangMoreAction.Split) }
                         BigBangMoreRow(MiuixIcons.Symbol.Merge.toImageVector(), "合并选中词语", canMerge) { runAction(BigBangMoreAction.Merge) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SegmentationModeSwitch(
+    mode: BigBangSegmentationMode,
+    enabled: Boolean,
+    onModeChanged: (BigBangSegmentationMode) -> Unit,
+) {
+    val fontScale = LocalConfiguration.current.fontScale
+    val pillShape = RoundedCornerShape(50)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val segmentWidth = maxOf(136.dp, (124f * fontScale).dp).coerceAtMost((maxWidth - 24.dp).coerceAtLeast(112.dp))
+        val optionWidth = segmentWidth / 2
+        val slide = animateDpAsState(
+            targetValue = if (mode == BigBangSegmentationMode.Sentence) optionWidth else 0.dp,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 520f),
+            label = "segmentation_mode_slide",
+        )
+        Box(Modifier.width(segmentWidth)
+            .clip(pillShape)
+            .background(MiuixTheme.colorScheme.surfaceContainer, pillShape)
+            .semantics { selectableGroup() }) {
+            Box(Modifier.matchParentSize()) {
+                Box(Modifier.offset { IntOffset(slide.value.roundToPx(), 0) }
+                    .width(optionWidth).fillMaxHeight()
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f), pillShape))
+            }
+            Row(Modifier.fillMaxWidth()) {
+                listOf(BigBangSegmentationMode.Word to "按词", BigBangSegmentationMode.Sentence to "按句").forEach { (item, label) ->
+                    val tint by animateColorAsState(
+                        if (mode == item) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        spring(0.9f),
+                    )
+                    Box(Modifier.weight(1f).heightIn(min = 36.dp)
+                        .clip(pillShape)
+                        .selectable(selected = mode == item, enabled = enabled, role = Role.Tab,
+                            onClick = { onModeChanged(item) })
+                        .semantics { contentDescription = label }
+                        .padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                        Text(label, fontSize = 12.sp, maxLines = 1, color = tint)
                     }
                 }
             }

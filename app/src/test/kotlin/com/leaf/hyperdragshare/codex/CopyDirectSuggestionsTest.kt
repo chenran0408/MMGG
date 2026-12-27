@@ -47,4 +47,11 @@ class CopyDirectSuggestionsTest {
         for (value in texts) assertNull(value, directTextDestination(value, wholeTextOnly = true))
         assertEquals("https://example.com", directTextDestination("详情见 https://example.com")?.intent?.dataString)
     }
+
+    @Test
+    fun cleansOnlyObfuscatedWholeUrlsAndAddsShareCodeWhenPresent() {
+        assertEquals("https://pan.baidu.com/s/1abc", directTextDestination("https://pan.baidu删.com/s/1abc", wholeTextOnly = true)?.intent?.dataString)
+        assertEquals("https://pan.baidu.com/s/1abc?pwd=abcd", directTextDestination("https://pan.baidu删.com/s/1abc 提取码 abcd", wholeTextOnly = true)?.intent?.dataString)
+        assertEquals("https://pan.baidu.com/s/1abc?pwd=abcd", directTextDestination("https://pan.baidu删.com/s/1abc 提取码：abcd")?.intent?.dataString)
+    }
 }

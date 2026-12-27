@@ -42,9 +42,16 @@ final class CopyDirectText {
             }
             String compact = compactWhitespace(text.substring(start.start(), end));
             compact = trimSentencePunctuation(compact);
-            if (compact.length() > compactWhitespace(start.group()).length()) return compact;
+            if (compact.length() > compactWhitespace(start.group()).length()) {
+                String deobfuscated = DeobfuscatedUrlExtractor.findHttpUrl(text);
+                if (deobfuscated != null && (!urlAuthority(compact).equals(urlAuthority(deobfuscated))
+                        || (deobfuscated.startsWith(compact) && deobfuscated.length() > compact.length()))) {
+                    return deobfuscated;
+                }
+                return compact;
+            }
         }
-        return null;
+        return DeobfuscatedUrlExtractor.findHttpUrl(text);
     }
 
     static String findEmail(String text) {
@@ -78,5 +85,20 @@ final class CopyDirectText {
         int end = value.length();
         while (end > 0 && ".,;:!?)]}'\"".indexOf(value.charAt(end - 1)) >= 0) end--;
         return value.substring(0, end);
+    }
+
+    private static String urlAuthority(String value) {
+        int start = value.indexOf("//");
+        if (start < 0) return "";
+        start += 2;
+        int end = value.length();
+        for (int i = start; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch == '/' || ch == '?' || ch == '#') {
+                end = i;
+                break;
+            }
+        }
+        return value.substring(start, end);
     }
 }

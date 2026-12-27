@@ -35,6 +35,12 @@ public final class CopyDirectTextTest {
         assertEquals(
                 "https://example.com/中文?q=值",
                 CopyDirectText.findHttpUrl("https://example.com/中文?q=值"));
+        assertEquals(
+                "https://example.com?q=防和谐",
+                CopyDirectText.findHttpUrl("https://example.com?q=防和谐"));
+        assertEquals(
+                "https://pan.baidu.com/s/1abc",
+                CopyDirectText.findHttpUrl("https://pan.baidu.com／s／1abc"));
     }
 
     @Test

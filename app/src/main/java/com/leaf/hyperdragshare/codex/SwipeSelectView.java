@@ -99,14 +99,17 @@ public class SwipeSelectView extends LinearLayout {
                     float dy = Math.abs(y - mDownY);
                     int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
                     if (Math.max(dx, dy) <= slop) break;
-                    if (dy >= dx || mStartIndex < 0) {
+                    boolean scrollable = mBoomPage.mScroller.canScrollVertically(1)
+                            || mBoomPage.mScroller.canScrollVertically(-1);
+                    boolean canSwipeVertically = !scrollable && mBoomPage.mLayout.getRowCount() > 1;
+                    if (mStartIndex >= 0 && (canSwipeVertically || dx >= dy * 0.85f)) {
+                        mGesture = Gesture.SELECTING;
+                        requestDisallowInterceptTouchEvent(true);
+                    } else {
                         mGesture = Gesture.SCROLLING;
                         mBoomPage.notifySelectionChanged();
                         requestDisallowInterceptTouchEvent(false);
-                        break;
                     }
-                    mGesture = Gesture.SELECTING;
-                    requestDisallowInterceptTouchEvent(true);
                 }
                 if (mGesture == Gesture.SELECTING) {
                     updateSelection(findChip(x, y, true));
@@ -114,7 +117,8 @@ public class SwipeSelectView extends LinearLayout {
                 }
                 break;
             case MotionEvent.ACTION_UP:
-                if ((mGesture == Gesture.PENDING || mGesture == Gesture.SELECTING) && mSelStart >= 0) {
+                if ((mGesture == Gesture.PENDING
+                        || (mGesture == Gesture.SELECTING && mLastTouchIndex < 0)) && mSelStart >= 0) {
                     performSelect(mIsSelected);
                     if (BigBangSettings.isSelectionHapticEnabled(getContext())) {
                         performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE);
@@ -142,6 +146,9 @@ public class SwipeSelectView extends LinearLayout {
         mSelStart = Math.min(mStartIndex, chip.index);
         mSelEnd = Math.max(mStartIndex, chip.index);
         performSelect(mIsSelected);
+        if (BigBangSettings.isSelectionHapticEnabled(getContext())) {
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
     }
 
     private void updateSelectionAtPointer() {

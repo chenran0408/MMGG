@@ -27,6 +27,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.basic.Scaffold
 import java.io.IOException
+import java.io.Serializable
 
 /** A module-UID panel session shared by Activity and interactive overlay hosts. */
 internal class BigBangPanelSession(private val context: Context, private val actions: Actions) {
@@ -62,14 +63,14 @@ internal class BigBangPanelSession(private val context: Context, private val act
     private var panelOffsetYdp by mutableFloatStateOf(0f)
     private var legacyBackgroundColor = AndroidColor.WHITE
     private var legacyTextColor = AndroidColor.DKGRAY
-    private var legacySummaryColor = AndroidColor.GRAY
+    private var legacyUrlColor = AndroidColor.BLUE
     private var legacySurfaceColor = AndroidColor.LTGRAY
     private var legacySelectionColor = 0x223F7CFF
     private var legacyActionColor = AndroidColor.DKGRAY
     private var animatedDismissRequester: (() -> Unit)? = null
     private val requests = LatestRequest()
     private var totalCharacterCount by mutableIntStateOf(0)
-    private var lastCountedOriginal: String? = null
+    private var currentOriginalText by mutableStateOf<String?>(null)
     private var selectedCharacterCount by mutableIntStateOf(0)
     private var hasTextSelection by mutableStateOf(false)
     private var dragPreviewEnabled by mutableStateOf(false)
@@ -84,6 +85,14 @@ internal class BigBangPanelSession(private val context: Context, private val act
     private var beforeText: String? = null
     private var afterText: String? = null
     private var actionText by mutableStateOf("")
+    private var segmentationModeState by mutableStateOf(BigBangSegmentationMode.Word)
+    private var appliedSegmentationMode = BigBangSegmentationMode.Word
+    val segmentationMode: BigBangSegmentationMode
+        get() = segmentationModeState
+    val showSegmentationModeSwitch by derivedStateOf {
+        segmentationMode == BigBangSegmentationMode.Sentence || SentenceSegmenter.hasMultipleSentences(currentOriginalText)
+    }
+    val smartHint by derivedStateOf { extractSmartTextHint(actionText) }
     private var selectionChanging by mutableStateOf(false)
     private var inlineEdit by mutableStateOf<BigBangMoreAction?>(null)
     val directAction by derivedStateOf { directTextDestination(actionText, wholeTextOnly = true) }
@@ -92,8 +101,8 @@ internal class BigBangPanelSession(private val context: Context, private val act
     private fun updateSelectionSummary() {
         val page = boomChipPage ?: return
         val original = page.originalText
-        if (lastCountedOriginal !== original) {
-            lastCountedOriginal = original
+        if (currentOriginalText != original) {
+            currentOriginalText = original
             totalCharacterCount = original?.codePointCount(0, original.length) ?: 0
         }
         val gestureActive = page.isSelectionGestureActive()
@@ -215,6 +224,11 @@ internal class BigBangPanelSession(private val context: Context, private val act
                     copyFeedback = copyFeedback,
                     onMoreAction = ::handleMoreAction,
                     onPanelPositionChanged = ::savePanelPosition,
+                    segmentationMode = segmentationMode,
+                    showSegmentationModeSwitch = showSegmentationModeSwitch,
+                    onSegmentationModeChanged = ::setSegmentationMode,
+                    smartHint = smartHint,
+                    onCopySmartHint = ::copyText,
                     onDismissDirect = { directText = null },
                     directVisible = directText != null,
                     directContent = {
@@ -222,7 +236,8 @@ internal class BigBangPanelSession(private val context: Context, private val act
                             CopyDirectSuggestions(context, text,
                                 onOpenExternal = actions::openExternal,
                                 onSearch = actions::searchDirect,
-                                onDismiss = { directText = null })
+                                onDismiss = { directText = null },
+                                onCopyText = ::copyText)
                         }
                     },
                     )
@@ -235,6 +250,11 @@ internal class BigBangPanelSession(private val context: Context, private val act
         before: String? = null, after: String? = null, dragPreview: Boolean = false) {
         check(!closed) { "Create a new panel session after close" }
         isRecognizing = false
+        val restoredMode = savedState?.getString(SAVED_SEGMENTATION_MODE)
+            ?.let { runCatching { BigBangSegmentationMode.valueOf(it) }.getOrNull() }
+            ?: BigBangSegmentationMode.Word
+        segmentationModeState = restoredMode
+        appliedSegmentationMode = restoredMode
         dragPreviewEnabled = dragPreview
         directText = null
         requests.invalidate()
@@ -252,7 +272,11 @@ internal class BigBangPanelSession(private val context: Context, private val act
         val savedText = savedState?.getString(SAVED_TEXT)
         val savedSegments = savedState?.getIntArray(SAVED_SEGMENT)
         if (savedText != null && savedSegments != null) handleSegmentResult(savedText, savedSegments)
-        else segmentLocally(text)
+        else {
+            currentOriginalText = null
+            totalCharacterCount = 0
+            segmentLocally(text)
+        }
         boomChipPage?.finishAdjacentPull()
     }
 
@@ -264,10 +288,11 @@ internal class BigBangPanelSession(private val context: Context, private val act
         val prefix = if (prepend) "$adjacent\n" else ""
         val combined = if (prepend) prefix + original else "$original\n$adjacent"
         val existingSegments = page.currentSegments
+        val mode = appliedSegmentationMode
         val request = requests.begin()
         Thread({
             try {
-                val neighborSegments = TextSegmenter.get(context).segment(adjacent)
+                val neighborSegments = segmentText(adjacent, mode)
                 val segments = if (prepend) BoomWordsLayout.concatenateSegments(
                     neighborSegments, existingSegments, prefix.length)
                 else BoomWordsLayout.concatenateSegments(existingSegments, neighborSegments, original.length + 1)
@@ -322,15 +347,16 @@ internal class BigBangPanelSession(private val context: Context, private val act
 
     private fun segmentLocally(text: String, previous: Bundle? = null) {
         isSegmenting = true
+        val mode = segmentationModeState
         val request = requests.begin()
         Thread({
             try {
                 val started = SystemClock.elapsedRealtime()
-                val result = TextSegmenter.get(context).segment(text)
+                val result = segmentText(text, mode)
                 DragShareLog.i(TAG, "text segmentation elapsed_ms=${SystemClock.elapsedRealtime() - started}")
                 main.post {
                     if (closed || !requests.accepts(request)) return@post
-                    val applied = handleSegmentResult(text, result)
+                    val applied = handleSegmentResult(text, result, mode)
                     if (applied && previous != null) recordEdit(previous, "已编辑")
                 }
             } catch (error: IllegalStateException) {
@@ -341,6 +367,24 @@ internal class BigBangPanelSession(private val context: Context, private val act
                 segmentationFailed(request, error)
             }
         }, "drag-share-segmenter").start()
+    }
+
+    private fun segmentText(text: String, mode: BigBangSegmentationMode): IntArray = when (mode) {
+        BigBangSegmentationMode.Word -> TextSegmenter.get(context).segment(text)
+        BigBangSegmentationMode.Sentence -> SentenceSegmenter.segment(text)
+    } ?: intArrayOf(-1)
+
+    fun setSegmentationMode(mode: BigBangSegmentationMode) {
+        if (closed || isSegmenting || mode == segmentationModeState) return
+        segmentationModeState = mode
+        val original = boomChipPage?.originalText.orEmpty()
+        if (original.isNotEmpty()) {
+            directText = null
+            boomChipPage?.finishAdjacentPull()
+            segmentLocally(original)
+        } else {
+            appliedSegmentationMode = mode
+        }
     }
 
     private fun segmentationFailed(request: Long, error: Throwable) {
@@ -436,6 +480,7 @@ internal class BigBangPanelSession(private val context: Context, private val act
     private fun handleSegmentResult(
         text: String,
         result: IntArray?,
+        mode: BigBangSegmentationMode = segmentationModeState,
     ): Boolean {
         isRecognizing = false
         isSegmenting = false
@@ -445,14 +490,19 @@ internal class BigBangPanelSession(private val context: Context, private val act
             return false
         }
         val started = SystemClock.elapsedRealtime()
-        if (boomChipPage?.initWords(result, text, -1, launchTouchX, launchTouchY) != true) {
+        val page = boomChipPage ?: return false
+        val switching = appliedSegmentationMode != mode
+        val preservedSelection = if (switching) page.captureSelectedState() else null
+        if (switching) page.prepareForReinit()
+        if (!page.initWords(result, text, -1, launchTouchX, launchTouchY, !switching)) {
             Toast.makeText(context, R.string.a_msg_no_words, Toast.LENGTH_SHORT).show()
             actions.dismiss()
             return false
         }
-        val page = boomChipPage
+        if (switching) page.restoreSelectionFromSaved(preservedSelection)
+        appliedSegmentationMode = mode
         DragShareLog.i(TAG, "word layout elapsed_ms=${SystemClock.elapsedRealtime() - started}"
-            + " words=${page?.mLayout?.wordCount ?: 0} rows=${page?.mLayout?.rowCount ?: 0}")
+            + " words=${page.mLayout.wordCount} rows=${page.mLayout.rowCount}")
         updateSelectionSummary()
         return true
     }
@@ -460,14 +510,14 @@ internal class BigBangPanelSession(private val context: Context, private val act
     private fun updateLegacyTheme(
         backgroundColor: Int,
         textColor: Int,
-        summaryColor: Int,
+        urlColor: Int,
         surfaceColor: Int,
         selectionColor: Int,
         actionColor: Int,
     ) {
         legacyBackgroundColor = backgroundColor
         legacyTextColor = textColor
-        legacySummaryColor = summaryColor
+        legacyUrlColor = urlColor
         legacySurfaceColor = surfaceColor
         legacySelectionColor = selectionColor
         legacyActionColor = actionColor
@@ -479,7 +529,7 @@ internal class BigBangPanelSession(private val context: Context, private val act
             legacyContentView,
             legacyBackgroundColor,
             legacyTextColor,
-            legacySummaryColor,
+            legacyUrlColor,
             legacySurfaceColor,
             legacySelectionColor,
             legacyActionColor,
@@ -544,6 +594,7 @@ internal class BigBangPanelSession(private val context: Context, private val act
     }
 
     fun saveState(outState: Bundle) {
+        outState.putString(SAVED_SEGMENTATION_MODE, segmentationModeState.name)
         outState.putString("before_text", beforeText)
         outState.putString("after_text", afterText)
         undoEditState?.let { outState.putBundle(UNDO_EDIT, it) }
@@ -551,7 +602,9 @@ internal class BigBangPanelSession(private val context: Context, private val act
         boomChipPage?.let { page ->
             page.originalText?.let { text ->
                 outState.putString(SAVED_TEXT, text)
-                outState.putIntArray(SAVED_SEGMENT, page.currentSegments)
+                if (!isSegmenting && appliedSegmentationMode == segmentationModeState) {
+                    outState.putIntArray(SAVED_SEGMENT, page.currentSegments)
+                }
             }
         }
     }
@@ -561,6 +614,7 @@ internal class BigBangPanelSession(private val context: Context, private val act
         private const val SELECTED_STATE = "selected_state"
         private const val SAVED_TEXT = "saved_text"
         private const val SAVED_SEGMENT = "saved_segment"
+        private const val SAVED_SEGMENTATION_MODE = "saved_segmentation_mode"
     }
 }
 
@@ -568,7 +622,7 @@ private fun applyLegacySegmentationTheme(
     contentView: View,
     backgroundColor: Int,
     textColor: Int,
-    summaryColor: Int,
+    urlColor: Int,
     surfaceColor: Int,
     selectionColor: Int,
     actionColor: Int,
@@ -576,13 +630,16 @@ private fun applyLegacySegmentationTheme(
     val states = arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf())
     val selectedText = if (AndroidColor.luminance(surfaceColor) <= 0.18f) AndroidColor.BLACK else AndroidColor.WHITE
     val chipText = ColorStateList(states, intArrayOf(selectedText, textColor))
+    val urlText = ColorStateList(states, intArrayOf(selectedText, urlColor))
     val chipColors = ColorStateList(states, intArrayOf(selectionColor, surfaceColor))
     val stroke = ColorStateList(states, intArrayOf(selectedText, AndroidColor.TRANSPARENT))
     contentView.setBackgroundColor(backgroundColor)
     contentView.findViewById<ViewGroup>(R.id.boom_content)?.let { content ->
         fun tintText(view: View) {
             if (view is android.widget.TextView) {
-                view.setTextColor(chipText)
+                val isUrl = view.text.startsWith("http", ignoreCase = true) &&
+                    DeobfuscatedUrlExtractor.findWholeHttpUrl(view.text.toString()) != null
+                view.setTextColor(if (isUrl) urlText else chipText)
                 val background = view.background.mutate() as android.graphics.drawable.GradientDrawable
                 background.color = chipColors
                 background.setStroke(view.resources.displayMetrics.density.toInt().coerceAtLeast(1), stroke)

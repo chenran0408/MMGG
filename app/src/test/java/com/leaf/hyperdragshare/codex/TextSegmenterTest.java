@@ -21,6 +21,38 @@ public final class TextSegmenterTest {
     private final TextSegmenter segmenter = TextSegmenter.get(new android.app.Application());
 
     @Test
+    public void atomicWordsKeepSourceOffsetsAndLeaveTrailingUrlPunctuationOutside() {
+        String[] words = {"https://example.com/a.b?q=1", "a.b+tag@example.org", "[doge]",
+                "[酷币]", "[滑稽]", "v2.4.8", "3-2-108", "foo_bar-baz", "A-12-34"};
+        String text = String.join(" ", words).replace("?q=1", "?q=1.,!?]'");
+        int[] result = segmenter.segment(text);
+        assertEquals(words.length * 2, separatorIndex(result));
+        for (int i = 0; i < words.length; i++) {
+            assertEquals(words[i], text.substring(result[2 * i], result[2 * i + 1] + 1));
+        }
+        assertEquals(text.replace(" ", ""), appendRanges(text, result).toString());
+    }
+
+    @Test
+    public void standaloneFormatCharactersProduceNoChipsAndKeepEmojiJoins() {
+        String invisible = "\u200B\u200C\u200D\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2060\uFEFF";
+        assertNull(segmenter.segment(invisible));
+        assertNull(segmenter.segment("\u200D"));
+        assertNull(segmenter.segment("\u200B\u200D\u200B"));
+        String text = invisible + " 👨‍👩‍👧‍👦 v2.4.8e\u0301";
+        int[] result = segmenter.segment(text);
+        assertEquals(2, rangesBySourceOrder(result).size());
+        assertEquals("👨‍👩‍👧‍👦v2.4.8e\u0301", appendRanges(text, result).toString());
+
+        String urlWithFullWidthSpace = "https://example.com/a\u3000你好 https://example.com/b\u200B";
+        int[] urlResult = segmenter.segment(urlWithFullWidthSpace);
+        assertEquals("https://example.com/a",
+                urlWithFullWidthSpace.substring(urlResult[0], urlResult[1] + 1));
+        assertEquals("https://example.com/b",
+                urlWithFullWidthSpace.substring(urlResult[4], urlResult[5] + 1));
+    }
+
+    @Test
     public void icuBoundariesKeepCombiningAndEmojiGraphemesWhole() {
         for (String glyph : new String[]{"e\u0301", "\uD83D\uDC4D\uD83C\uDFFD",
                 "\uD83C\uDDE8\uD83C\uDDF3", "\u2764\uFE0F",

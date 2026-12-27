@@ -34,6 +34,11 @@ MMGG 建立在许多开源项目、系统接口研究和参考应用的交互经
 - [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)：
   感谢 compose-miuix-ui 贡献者。项目使用 Miuix 构建设置、浮窗、图标和交互组件，并改编
   其公开示例中的 OS3 背景效果；相关文件保留 Apache-2.0 版权头与来源说明。
+- [SednaMi/HyperHalo](https://github.com/SednaMi/HyperHalo)：
+  感谢项目作者与贡献者。MMGG 按 GPL-3.0 适配其 `UrlExtractor.kt`、`SmartEntityExtractor.kt`、
+  `QuickConversionEngine.kt` 与 `BigBangTokenizer.kt` 的混淆网址清洗、取件码/验证码/提取码提示、
+  离线单位与时区换算及按句分段实现。文字大爆炸还借鉴了该项目的原子词块保护、独立零宽字符过滤、
+  连续标点合并、滑动连选与逐词触感设计。适配文件头保留来源 URL、日期与 GPL-3.0 说明。
 
 ## 系统 Hook 与接口研究
 

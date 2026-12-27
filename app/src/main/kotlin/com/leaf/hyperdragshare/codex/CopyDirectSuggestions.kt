@@ -3,6 +3,7 @@ package com.leaf.hyperdragshare.codex
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.provider.ContactsContract
 import android.net.Uri
 import android.util.Patterns
 import androidx.compose.foundation.layout.Arrangement
@@ -29,8 +30,10 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Email
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Phone
@@ -56,6 +59,7 @@ internal fun CopyDirectSuggestions(
     onOpenExternal: (Intent) -> Unit,
     onSearch: (String) -> Unit,
     onDismiss: () -> Unit = {},
+    onCopyText: ((String) -> Unit)? = null,
 ) {
     val requestActive = remember(context, text) { AtomicBoolean(true) }
     var uiState by remember(context, text) { mutableStateOf(CopyDirectUiState()) }
@@ -104,6 +108,26 @@ internal fun CopyDirectSuggestions(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val smartHint = remember(text, onCopyText != null) {
+            if (onCopyText != null) extractSmartTextHint(text) else null
+        }
+        smartHint?.let { hint ->
+            Card {
+                BasicComponent(
+                    title = hint.displayValue,
+                    summary = "${hint.badge} · 复制",
+                    startAction = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Copy.toImageVector(),
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                    onClick = { onCopyText?.invoke(hint.copyValue); onDismiss() },
+                )
+            }
+        }
         actionError?.let {
             Text(text = it, color = MiuixTheme.colorScheme.error, maxLines = 2)
         }
@@ -121,7 +145,7 @@ internal fun CopyDirectSuggestions(
                 color = MiuixTheme.colorScheme.error,
                 maxLines = 3,
             )
-            uiState.entities.isEmpty() -> Text(
+            uiState.entities.isEmpty() && smartHint == null -> Text(
                 text = "未识别到可操作实体",
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -160,6 +184,30 @@ internal fun CopyDirectSuggestions(
                                         DragShareLog.w(TAG, "Direct entity action was denied", error)
                                         actionError = "系统拒绝了“$actionLabel”操作。"
                                     }
+                                }
+                            },
+                            endActions = {
+                                if (destination?.kind == DirectTextKind.Phone) {
+                                    TextButton(
+                                        text = "存联系人",
+                                        onClick = {
+                                            val phone = destination.intent.data?.schemeSpecificPart.orEmpty()
+                                            val insert = Intent(ContactsContract.Intents.Insert.ACTION).apply {
+                                                type = ContactsContract.RawContacts.CONTENT_TYPE
+                                                putExtra(ContactsContract.Intents.Insert.PHONE, phone)
+                                            }
+                                            try {
+                                                onOpenExternal(insert)
+                                                onDismiss()
+                                            } catch (error: ActivityNotFoundException) {
+                                                DragShareLog.w(TAG, "No activity for contact insert", error)
+                                                actionError = "没有可处理“存联系人”的应用。"
+                                            } catch (error: SecurityException) {
+                                                DragShareLog.w(TAG, "Contact insert was denied", error)
+                                                actionError = "系统拒绝了“存联系人”操作。"
+                                            }
+                                        },
+                                    )
                                 }
                             },
                         )
@@ -219,9 +267,17 @@ internal fun directTextDestination(value: String, wholeTextOnly: Boolean = false
     val text = value.trim()
     if (text.isEmpty()) return null
     if (wholeTextOnly && ('\n' in text || '\r' in text)) return null
-    val urlValue = if (wholeTextOnly) wholeWebAddress(text) else CopyDirectText.findHttpUrl(text)
+    val shareCode = DeobfuscatedUrlExtractor.extractShareCode(text)
+    val urlValue = if (wholeTextOnly) {
+        DeobfuscatedUrlExtractor.findWholeHttpUrl(text) ?: wholeWebAddress(text)
+    } else {
+        CopyDirectText.findHttpUrl(text) ?: DeobfuscatedUrlExtractor.findHttpUrl(text)
+    }
     urlValue?.let { url ->
-        validHttpUrl(url)?.let {
+        val completedUrl = if (!wholeTextOnly || shareCode != null) {
+            DeobfuscatedUrlExtractor.appendBaiduPanPwdIfNeeded(url, shareCode)
+        } else url
+        validHttpUrl(completedUrl)?.let {
             return DirectEntityDestination(
                 kind = DirectTextKind.Url,
                 intent = Intent(Intent.ACTION_VIEW, it),

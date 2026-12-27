@@ -14,6 +14,7 @@ import java.util.Locale;
 public class BoomWordsLayout {
 
     private final static String TAG = "BoomWordsLayout";
+    private static final String JOINABLE_PUNCTUATION = "…—!?！？.";
 
     private final int mMaxRowNumber;
     private int mBoomPageWidth;
@@ -245,6 +246,18 @@ public class BoomWordsLayout {
     private void addGapIntoChips(int start, int end, BreakIterator characters) {
         int offset = start;
         while (offset < end) {
+            int runEnd = offset;
+            while (runEnd < end && JOINABLE_PUNCTUATION.indexOf(mOriText.charAt(runEnd)) >= 0
+                    && characters.isBoundary(runEnd + 1)) {
+                runEnd++;
+            }
+            if (runEnd - offset >= 2) {
+                int step = runEnd - offset <= 4 ? runEnd - offset : 1;
+                for (; offset < runEnd; offset += step) {
+                    mWords.add(new Word(mOriText.substring(offset, offset + step), offset, true));
+                }
+                continue;
+            }
             int boundary = characters.following(offset);
             int next = boundary == BreakIterator.DONE || boundary > end ? end : boundary;
             String cluster = mOriText.substring(offset, next);

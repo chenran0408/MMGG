@@ -203,20 +203,13 @@ public class BoomChipPage {
                 || mLayout.getWordCount() == 0) {
             return;
         }
-        Serializable selectedState = mBoomActionHandler.hasSelection()
-                ? captureSelectedState() : null;
+        Serializable selectedState = captureSelectedState();
         if (selectedState != null) {
-            mSavedData = selectedState;
             mBoomActionHandler.clearSelectionStateForRelayout();
         }
         mBoomConent.removeAllViews();
         initChips(false);
-        if (selectedState != null) {
-            // Selection is keyed by word character ranges and the new chip tags
-            // already exist; restoring it does not depend on measured positions.
-            restoreSelectedState();
-            mSavedData = null;
-        }
+        if (selectedState != null) restoreSelectionFromSaved(selectedState);
     }
 
     public interface OnAdjacentRequestListener {
@@ -347,10 +340,14 @@ public class BoomChipPage {
     }
 
     public boolean initWords(int[] segment, String text, int touchedIndex, int touchedX, int touchedY) {
+        return initWords(segment, text, touchedIndex, touchedX, touchedY, true);
+    }
+
+    boolean initWords(int[] segment, String text, int touchedIndex, int touchedX, int touchedY, boolean animate) {
         if (mLayout.layoutWords(segment, text, touchedIndex)) {
             mTouchedX = touchedX;
             mTouchedY = touchedY;
-            initChips(true);
+            initChips(animate);
             return true;
         }
         return false;
@@ -362,6 +359,8 @@ public class BoomChipPage {
      * the Activity receives a new Intent via {@code onNewIntent}).
      */
     public void prepareForReinit() {
+        mBoomConent.getViewTreeObserver().removeOnGlobalLayoutListener(mDoBoomAnimation);
+        clearPendingSelectionRestore();
         if (mBoomActionHandler != null) {
             mBoomActionHandler.clearSelectionStateForRelayout();
         }
@@ -458,6 +457,13 @@ public class BoomChipPage {
 
     public void restoreSelectedState(Serializable savedState) {
         mSavedData = savedState;
+    }
+
+    void restoreSelectionFromSaved(Serializable saved) {
+        // The new chips already have their character ranges before the next layout pass.
+        mSavedData = saved;
+        if (saved instanceof int[][]) restoreSelectedState();
+        mSavedData = null;
     }
 
     public void close() {
@@ -779,10 +785,11 @@ public class BoomChipPage {
     }
 
     private boolean restoreSelectedState() {
+        TreeSet<Integer> selected;
         if (mSavedData instanceof int[][]) {
             // Char-range based selection (stable across rotation)
             int[][] ranges = (int[][]) mSavedData;
-            TreeSet<Integer> newWordSet = new TreeSet<Integer>();
+            selected = new TreeSet<>();
             for (int[] range : ranges) {
                 int charStart = range[0];
                 int charEnd = range[1];
@@ -790,51 +797,27 @@ public class BoomChipPage {
                     int wordStart = mLayout.getWordStart(i);
                     int wordEnd = mLayout.getWordEnd(i);
                     if (wordStart < charEnd && wordEnd > charStart) {
-                        newWordSet.add(i);
+                        selected.add(i);
                     }
                 }
-            }
-            if (!newWordSet.isEmpty()) {
-                for (int i = 0; i < mLayout.getRowCount(); ++i) {
-                    final LinearLayout row = getChipRow(i);
-                    if (row == null) continue;
-                    for (int j = 0; j < row.getChildCount(); ++j) {
-                        View child = row.getChildAt(j);
-                        if (child.getTag() instanceof BoomChip) {
-                            BoomChip chip = (BoomChip) child.getTag();
-                            if (newWordSet.contains(chip.index)) {
-                                chip.setSelected(true);
-                            }
-                        }
-                    }
-                }
-                mBoomActionHandler.onSelect(newWordSet);
-                return true;
             }
         } else if (mSavedData instanceof TreeSet) {
             // Legacy: word-index based (used by splitSelectedWordsToChars)
-            TreeSet<Integer> set = (TreeSet<Integer>) mSavedData;
-            if (set.size() > 0) {
-                for (int i = 0; i < mLayout.getRowCount(); ++i) {
-                    final LinearLayout row = getChipRow(i);
-                    if (row == null) {
-                        continue;
-                    }
-                    for (int j = 0; j < row.getChildCount(); ++j) {
-                        View child = row.getChildAt(j);
-                        if (child.getTag() instanceof BoomChip) {
-                            BoomChip chip = (BoomChip) child.getTag();
-                            if (set.contains(new Integer(chip.index))) {
-                                chip.setSelected(true);
-                            }
-                        }
-                    }
-                }
-                mBoomActionHandler.onSelect(set);
-                return true;
+            selected = (TreeSet<Integer>) mSavedData;
+        } else {
+            return false;
+        }
+        if (selected.isEmpty()) return false;
+        for (int i = 0; i < mLayout.getRowCount(); ++i) {
+            LinearLayout row = getChipRow(i);
+            if (row == null) continue;
+            for (int j = 0; j < row.getChildCount(); ++j) {
+                Object tag = row.getChildAt(j).getTag();
+                if (tag instanceof BoomChip chip && selected.contains(chip.index)) chip.setSelected(true);
             }
         }
-        return false;
+        mBoomActionHandler.onSelect(selected);
+        return true;
     }
 
     private LinearLayout getChipRow(int index) {

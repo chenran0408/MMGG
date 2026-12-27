@@ -30,6 +30,20 @@ public class BoomWordsLayoutTest {
     }
 
     @Test
+    public void onlyShortRunsOfSentencePunctuationShareAChip() {
+        String text = "…… —— !? ！！ ... ？！?! (！)\n？😀! !!!!!";
+        BoomWordsLayout layout = layout(text, TextSegmenter.get(RuntimeEnvironment.getApplication()).segment(text));
+        String[] expected = {"……", "——", "!?", "！！", "...", "？！?!", "(", "！", ")", "？", "😀", "!",
+                "!", "!", "!", "!", "!"};
+        assertEquals(expected.length, layout.getWordCount());
+        for (int i = 0; i < expected.length; i++) {
+            assertTrue(layout.isPunc(i));
+            assertEquals(expected[i], layout.getWord(i));
+            assertEquals(expected[i], text.substring(layout.getWordStart(i), layout.getWordEnd(i)));
+        }
+    }
+
+    @Test
     public void displayedCharactersCannotBeSplitIntoCombiningOrEmojiFragments() {
         for (String glyph : new String[]{"e\u0301", "\uD83D\uDC4D\uD83C\uDFFD",
                 "\uD83C\uDDE8\uD83C\uDDF3", "\u2764\uFE0F",

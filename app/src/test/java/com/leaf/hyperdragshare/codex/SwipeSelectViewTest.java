@@ -246,6 +246,54 @@ public class SwipeSelectViewTest {
         return field.get(page);
     }
 
+    private void openStackedWords(int count) {
+        open();
+        page.prepareForReinit();
+        String text = String.join("\n", java.util.Collections.nCopies(count, "甲"));
+        int[] segments = new int[count * 2 + 1];
+        for (int i = 0; i < count; i++) segments[2 * i] = segments[2 * i + 1] = 2 * i;
+        segments[segments.length - 1] = -1;
+        assertTrue(page.initWords(segments, text, -1, -1, -1));
+        layoutWords();
+    }
+
+    private boolean swipeToSecondRow(float horizontalRatio) {
+        LinearLayout first = (LinearLayout) words.getChildAt(page.mLayout.getRowForIndex(0));
+        View chip = first.getChildAt(0);
+        View second = words.getChildAt(page.mLayout.getRowForIndex(1));
+        float x = first.getLeft() + chip.getLeft() + chip.getWidth() / 2f;
+        float y = first.getTop() + chip.getTop() + chip.getHeight() / 2f;
+        float endY = second.getTop() + second.getHeight() / 2f;
+        float endX = x + (endY - y) * horizontalRatio;
+        event(MotionEvent.ACTION_DOWN, x, y);
+        event(MotionEvent.ACTION_MOVE, endX, endY);
+        boolean selecting = words.isSelectionGestureActive();
+        event(MotionEvent.ACTION_UP, endX, endY);
+        return selecting;
+    }
+
+    @Test public void verticalSwipeSelectsAcrossRowsWhenAllTextFits() {
+        openStackedWords(3);
+        assertFalse(page.mScroller.canScrollVertically(1));
+        assertFalse(page.mScroller.canScrollVertically(-1));
+        assertTrue(swipeToSecondRow(0f));
+        assertEquals(new TreeSet<>(List.of(0, 1)), page.mBoomActionHandler.mSelectedId);
+    }
+
+    @Test public void scrollableTextAcceptsNearDiagonalSelection() {
+        openStackedWords(40);
+        assertTrue(page.mScroller.canScrollVertically(1));
+        assertTrue(swipeToSecondRow(0.9f));
+        assertEquals(new TreeSet<>(List.of(0, 1)), page.mBoomActionHandler.mSelectedId);
+    }
+
+    @Test public void scrollableTextReleasesVerticalSwipeToScroller() {
+        openStackedWords(40);
+        assertTrue(page.mScroller.canScrollVertically(1));
+        assertFalse(swipeToSecondRow(0f));
+        assertTrue(page.mBoomActionHandler.mSelectedId.isEmpty());
+    }
+
     @Test public void verticalMotionDoesNotSelectWordsOrStartGlobalDrag() {
         open();
         page.restoreSelectionNow(new TreeSet<>(List.of(2)));
@@ -405,6 +453,28 @@ public class SwipeSelectViewTest {
         }
         assertTrue(released[0]);
         assertFalse(appended[0]);
+    }
+
+    @Test public void draggingIntoBlankSpaceWithoutHittingAnotherChipStillSelectsTouchedChip() {
+        openStackedWords(2);
+        assertFalse(page.mScroller.canScrollVertically(1));
+        assertFalse(page.mScroller.canScrollVertically(-1));
+        LinearLayout row = (LinearLayout) words.getChildAt(0);
+        View chip = row.getChildAt(0);
+        float startX = row.getLeft() + chip.getLeft() + chip.getWidth() / 2f;
+        float startY = row.getTop() + chip.getTop() + chip.getHeight() / 2f;
+        float blankY = words.getHeight() - 1f;
+        long now = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, startX, startY, 0);
+        MotionEvent move = MotionEvent.obtain(now, now + 16, MotionEvent.ACTION_MOVE, startX, blankY, 0);
+        MotionEvent up = MotionEvent.obtain(now, now + 32, MotionEvent.ACTION_UP, startX, blankY, 0);
+        words.onTouchEvent(down);
+        words.onTouchEvent(move);
+        words.onTouchEvent(up);
+        down.recycle();
+        move.recycle();
+        up.recycle();
+        assertTrue(page.mBoomActionHandler.mSelectedId.contains(0));
     }
 
 }
