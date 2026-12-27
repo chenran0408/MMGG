@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.drawable.Drawable
 import android.util.Log
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,10 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -134,7 +140,7 @@ internal fun TargetCanvas(
             centers = points.map { origin + it * scale }
             diameter = minOf(padding, spacing * scale * 0.95f)
         }
-        var drag by remember(shown, right, width, height) { mutableStateOf<FanDrag?>(null) }
+        var drag by remember(shown, grid, right, width, height) { mutableStateOf<FanDrag?>(null) }
         val input = if (grid != null) Modifier.pointerInput(viewport, center) {
             detectTransformGestures { pivot, pan, zoom, _ ->
                 viewport.zoomBy(zoom, pivot - center, pan)
@@ -160,6 +166,7 @@ internal fun TargetCanvas(
             )
         }
         val moving = drag
+        val lift = animateFloatAsState(if (moving == null) 1f else 1.1f, spring(.85f))
         val order = if (moving == null || grid != null) shown else shown.toMutableList().apply {
             add(moving.to, removeAt(moving.from))
         }
@@ -167,25 +174,54 @@ internal fun TargetCanvas(
         Box(Modifier.fillMaxSize().then(input).then(dragInput)) {
             centers.forEachIndexed { index, point ->
                 val owner = grid?.slots?.get(index)?.owner ?: order[index]
-                if (owner.isEmpty() && !showVacancies) return@forEachIndexed
+                val hovered = moving?.to == index
+                if (owner.isEmpty() && !showVacancies && !hovered) return@forEachIndexed
                 if (owner.isNotEmpty() && owner !in shown) return@forEachIndexed
-                val row = rows[owner]
-                val selected = if (moving != null) moving.to == index else owner == active || index == vacancy
-                val tint = if (selected) primary else neutral.copy(alpha = 0.35f)
-                Box(Modifier.absoluteOffset { (point - Offset(diameter / 2, diameter / 2)).rounded() }
-                    .size(size).background(tint.copy(alpha = if (selected) 0.2f else 0.06f), CircleShape)
-                    .border(if (selected) 2.dp else 1.dp, tint, CircleShape)
-                    .semantics { contentDescription = "位置 ${index + 1}，${row?.label ?: "空位"}" }
-                    .clickable { choose(owner.takeIf { it.isNotEmpty() }, index) },
-                    contentAlignment = Alignment.Center) {
-                    if (row == null) Text("+", color = neutral)
-                    else TargetIcon(row, Modifier.fillMaxSize().padding(size * 0.1f))
+                key(index) {
+                    val row = rows[owner]
+                    val chosen = owner == active || index == vacancy
+                    val highlighted = if (moving != null) hovered else chosen
+                    val scale = animateFloatAsState(when {
+                        hovered -> 1.08f
+                        highlighted -> 1.05f
+                        else -> 1f
+                    }, spring(.85f))
+                    val ring by animateColorAsState(if (highlighted) primary else neutral.copy(alpha = .35f), spring(.9f))
+                    val fill by animateColorAsState(when {
+                        hovered -> primary.copy(alpha = .28f)
+                        highlighted -> primary.copy(alpha = .18f)
+                        else -> neutral.copy(alpha = .06f)
+                    }, spring(.9f))
+                    Box(Modifier.absoluteOffset { (point - Offset(diameter / 2, diameter / 2)).rounded() }
+                        .size(size).graphicsLayer {
+                            val s = scale.value
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .background(fill, CircleShape).border(1.5.dp, ring, CircleShape)
+                        .semantics {
+                            selected = chosen
+                            contentDescription = "位置 ${index + 1}，${row?.label ?: "空位"}"
+                        }
+                        .clickable { choose(owner.takeIf { it.isNotEmpty() }, index) },
+                        contentAlignment = Alignment.Center) {
+                        if (row == null) Text("+", color = neutral)
+                        else TargetIcon(row, Modifier.fillMaxSize().padding(size * 0.1f))
+                    }
                 }
             }
             if (moving != null) {
-                TargetIcon(rows.getValue(grid?.slots?.get(moving.from)?.owner ?: shown[moving.from]), Modifier.absoluteOffset {
-                    (moving.pointer - Offset(diameter / 2, diameter * 1.5f)).rounded()
-                }.size(size))
+                val movingOwner = grid?.slots?.getOrNull(moving.from)?.owner ?: shown.getOrNull(moving.from)
+                val movingRow = movingOwner?.let(rows::get)
+                if (movingRow != null) {
+                    TargetIcon(movingRow, Modifier.absoluteOffset {
+                        (moving.pointer - Offset(diameter / 2, diameter * 1.5f)).rounded()
+                    }.size(size).graphicsLayer {
+                        val s = lift.value
+                        scaleX = s
+                        scaleY = s
+                    })
+                }
             }
         }
     }
@@ -221,8 +257,7 @@ internal fun resolveHoneycombCell(context: Context, target: AppTarget): Pair<Str
         if (component == null) return target.packageName() to null
         try {
             val info = manager.getActivityInfo(component, 0)
-            val label = info.loadLabel(manager)?.toString()?.ifBlank { target.packageName() }
-                ?: target.packageName()
+            val label = info.loadLabel(manager).toString().ifBlank { target.packageName() }
             label to drawableToHoneycombBitmap(info.loadIcon(manager))
         } catch (error: PackageManager.NameNotFoundException) {
             Log.w(TAG, "Activity icon target not found: ${target.packageName()}", error)

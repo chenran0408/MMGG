@@ -518,7 +518,7 @@ internal fun portalSettingEntries(
     entries += pressEntries.single { it.id == "press.dual" }
     row("drag.twoFingerLongPressTimeout", "双指分词确认时间", SettingModule.PORTAL, "触发与识别",
         icon = MiuixIcons.Symbol.Timer.toImageVector(),
-        summary = "从第二指按下开始计时",
+        summary = "第二指按下起计",
         enabled = dual,
         prerequisite = if (!dual) "先开启双指长按分词" else null,
         keywords = "双指 长按 时间 毫秒 分词 大爆炸 第二指",
@@ -555,8 +555,7 @@ internal fun portalSettingEntries(
     }
     row("stash.island", "超级岛中转站", SettingModule.PORTAL, "中转站与分词",
         icon = MiuixIcons.Symbol.NotificationsStatusBar.toImageVector(),
-        summary = "拖到顶部松手存入。开启通知后，点开超级岛进入中转站拖出图文",
-        keywords = "超级岛 焦点通知 拖拽 存入 点开 拖出",
+        keywords = "超级岛 焦点通知 拖拽 存入 点开 拖出 顶部 图文",
     ) { title, summary, enabled ->
         SwitchPreference(
             title = title,
@@ -693,8 +692,7 @@ internal fun portalSettingEntries(
         }
     }
     row("ocr.backtap", "背部轻敲启动屏幕识字", SettingModule.PORTAL, "触发与识别",
-        summary = "使用系统框架作用域",
-        keywords = "识字 OCR 屏幕 双击 三击",
+        keywords = "识字 OCR 屏幕 双击 三击 系统框架 作用域",
     ) { title, summary, enabled ->
         OverlayDropdownPreference(
             title = title,
@@ -855,8 +853,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.style", "拖拽样式", SettingModule.PORTAL, "菜单外观",
-        summary = "现代样式在玻璃不可用时使用普通模糊",
-        keywords = "简洁 流光 环形 现代 选中目标 弹起 动画 发亮 柔光 玻璃",
+        keywords = "简洁 流光 环形 现代 选中目标 弹起 动画 发亮 柔光 玻璃 普通模糊",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
         OverlayDropdownPreference(
@@ -875,7 +872,6 @@ internal fun portalSettingEntries(
 
     row("drag.position", "菜单出现位置", SettingModule.PORTAL, "菜单外观",
         icon = MiuixIcons.Symbol.Location.toImageVector(),
-        summary = "靠近手按拖动方向选左右，跟随拖拽边可切换四边",
         keywords = "菜单 顶部 底部 左侧 右侧 靠近手 跟随拖拽边 位置",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
@@ -976,7 +972,7 @@ internal fun portalSettingEntries(
 
     val modernEnabled = dragSharingEnabled && settings.uiStyle == DragShareSettings.STYLE_MODERN
     row("drag.modern.nativeGlass", "优先使用原生柔光玻璃", SettingModule.PORTAL, "菜单外观",
-        summary = "不可用时依次回退到普通模糊、纯色",
+        keywords = "普通模糊 纯色 回退",
         enabled = modernEnabled, prerequisite = dragSharingPrerequisite ?: "选择现代拖拽样式后可调整",
     ) { title, summary, enabled ->
         SwitchPreference(title = title, summary = summary, enabled = enabled,
@@ -1035,8 +1031,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.icons.opacity", "图标不透明度", SettingModule.PORTAL, "菜单外观",
-        summary = "同时影响应用图标和名称",
-        keywords = "分享菜单 图标 透明",
+        keywords = "分享菜单 图标 透明 应用图标 名称",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
         SliderPreference(
@@ -1097,8 +1092,7 @@ internal fun portalSettingEntries(
     }
 
     row("drag.scrollEdge", "菜单边缘滚动范围", SettingModule.PORTAL, "拖拽分享",
-        summary = "每端最多占菜单长度的一半",
-        keywords = "边缘触发距离 滚动",
+        keywords = "边缘触发距离 滚动 菜单长度",
         enabled = dragSharingEnabled, prerequisite = dragSharingPrerequisite,
     ) { title, summary, enabled ->
         SliderPreference(

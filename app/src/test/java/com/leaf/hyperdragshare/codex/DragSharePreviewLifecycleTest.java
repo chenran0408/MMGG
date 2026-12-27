@@ -95,8 +95,14 @@ public final class DragSharePreviewLifecycleTest {
             ShadowLooper.shadowMainLooper().idleFor(36, TimeUnit.MILLISECONDS);
             assertEquals(List.of(latest), updates);
 
+            // Simulate a frame already dequeued when cancellation deactivates the session.
+            android.view.Choreographer.FrameCallback frame =
+                    (android.view.Choreographer.FrameCallback) get(controller, "previewLayoutFrame");
             controller.acceptPointerEvent(MotionEvent.ACTION_MOVE, 160f, 400f, 250L, "root");
-            controller.acceptPointerEvent(MotionEvent.ACTION_CANCEL, 160f, 400f, 251L, "root");
+            controller.acceptPointerEvent(MotionEvent.ACTION_CANCEL, 160f, 400f, 251L, "root",
+                    () -> frame.doFrame(0L));
+            ShadowLooper.shadowMainLooper().idle();
+            assertFalse((Boolean) get(controller, "previewLayoutScheduled"));
             ShadowLooper.shadowMainLooper().idleFor(36, TimeUnit.MILLISECONDS);
             assertEquals("A cancelled session must not submit its pending layout", List.of(latest), updates);
             assertFalse(controller.isActive());

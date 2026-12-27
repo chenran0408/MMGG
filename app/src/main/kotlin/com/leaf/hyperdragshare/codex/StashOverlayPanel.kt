@@ -23,6 +23,10 @@ import android.view.View
 import android.view.WindowManager
 import android.view.WindowInsets
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -74,13 +78,33 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Document
 import java.io.IOException
+
+@Composable
+internal fun TraySelectionCard(selected: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val fill by animateColorAsState(
+        if (selected) colors.primary.copy(alpha = .12f) else colors.surfaceContainer, spring(.9f))
+    val border by animateColorAsState(colors.primary.copy(alpha = if (selected) .72f else 0f), spring(.9f))
+    val scale = animateFloatAsState(if (selected) .985f else 1f, spring(.85f))
+    Card(
+        modifier = modifier.fillMaxWidth().graphicsLayer {
+            val s = scale.value
+            scaleX = s
+            scaleY = s
+        }
+            .border(1.dp, border, RoundedCornerShape(16.dp)),
+        colors = CardDefaults.defaultColors(color = fill),
+    ) { content() }
+}
 
 internal fun stashShelfSize(width: Int, height: Int, density: Float, fontScale: Float): IntSize {
     val controls = 3 * 48 + 5 * 8
@@ -351,6 +375,7 @@ object StashOverlayPanel {
         }
 
         private fun deleteSelected() {
+            if (updating) return
             val targets = tray.visibleSelection(selectedIds)
             confirmDelete = false
             updating = true
@@ -441,16 +466,7 @@ object StashOverlayPanel {
                 } else if (entry.kind == StashStore.KIND_TEXT) openText(entry)
                 else preview = entry
             }
-            Card(
-                modifier = Modifier.fillMaxWidth().then(
-                    if (selected) Modifier.border(
-                        1.dp, MiuixTheme.colorScheme.primary.copy(alpha = .72f), RoundedCornerShape(16.dp))
-                    else Modifier
-                ),
-                colors = CardDefaults.defaultColors(color = if (selected)
-                    MiuixTheme.colorScheme.primary.copy(alpha = .12f)
-                    else MiuixTheme.colorScheme.surfaceContainer),
-            ) {
+            TraySelectionCard(selected) {
                 StashDraggableContent(if (selectionMode) dragSelection else listOf(entry),
                     Modifier.fillMaxWidth(), enabled = !updating, draggable = !selectionMode || selected,
                     startDrag = ::startContentDrag, onClick = open) {
@@ -504,8 +520,12 @@ object StashOverlayPanel {
                 preferences.registerOnSharedPreferenceChangeListener(listener)
                 onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
             }
-            Text(if (enabled) "把文字或图片拖到屏幕顶部超级岛，或从分享菜单选择中转站" else "从分享菜单选择中转站",
-                fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(MiuixIcons.Symbol.Document.toImageVector(), contentDescription = null,
+                    modifier = Modifier.size(28.dp), tint = MiuixTheme.colorScheme.primary.copy(alpha = .55f))
+                Text(if (enabled) "拖到顶部或分享存入" else "从分享菜单存入", fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
         }
 
         @Composable private fun Content() {
@@ -611,7 +631,7 @@ object StashOverlayPanel {
                                     if (loading) CircularProgressIndicator()
                                     Text(when {
                                         loading -> "正在读取中转站"
-                                        entries.isEmpty() -> "中转站还是空的"
+                                        entries.isEmpty() -> "中转站为空"
                                         else -> "暂无${filter.label}"
                                     }, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
                                     if (!loading) {
@@ -634,26 +654,30 @@ object StashOverlayPanel {
                                 Text("正在处理", Modifier.padding(start = 8.dp), fontSize = 11.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                             }
-                        } else if (selectionMode && !confirmDelete && preview == null) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceEvenly) {
-                                val allSelected = content.ids.isNotEmpty() && selectedIds.containsAll(content.ids)
-                                TrayAction(if (allSelected) "取消全选" else "全选", enabled = content.ids.isNotEmpty()) {
-                                    selectedIds = content.toggleAll(selectedIds)
-                                }
-                                if (selected.isEmpty()) {
-                                    Text("点选内容，按住拖出", fontSize = 12.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                } else {
-                                    if (canGroupStashEntries(selected)) TrayAction("分组", enabled = !loading) {
-                                        regroup(selected, false)
+                        } else {
+                            AnimatedVisibility(visible = selectionMode && !detail) {
+                                val actionsEnabled = !updating && !detail
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    val allSelected = content.ids.isNotEmpty() && selectedIds.containsAll(content.ids)
+                                    TrayAction(if (allSelected) "取消全选" else "全选",
+                                        enabled = actionsEnabled && content.ids.isNotEmpty()) {
+                                        selectedIds = content.toggleAll(selectedIds)
                                     }
-                                    if (canUngroupSelection()) TrayAction("拆开", enabled = !loading) {
-                                        regroup(selected, true)
-                                    }
-                                    TrayAction("移除", enabled = visibleSelection.isNotEmpty(), destructive = true) {
-                                        confirmDelete = true
+                                    if (selected.isNotEmpty()) {
+                                        if (canGroupStashEntries(selected)) TrayAction("分组",
+                                            enabled = actionsEnabled && !loading) {
+                                            regroup(selected, false)
+                                        }
+                                        if (canUngroupSelection()) TrayAction("拆开",
+                                            enabled = actionsEnabled && !loading) {
+                                            regroup(selected, true)
+                                        }
+                                        TrayAction("移除", enabled = actionsEnabled && visibleSelection.isNotEmpty(),
+                                            destructive = true) {
+                                            confirmDelete = true
+                                        }
                                     }
                                 }
                             }

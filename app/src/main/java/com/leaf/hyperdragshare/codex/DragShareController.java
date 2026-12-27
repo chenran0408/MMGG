@@ -2196,6 +2196,7 @@ final class DragShareController {
             log("background scroll lock skipped because root input was not active");
         }
         active = false;
+        cancelPreviewLayout();
         traceDiagnostic("DRAG_STOP", reason, allowShare ? "FINISHED" : "CANCELLED");
         cancelStaleInputWatchdog();
         stopEdgeScroll();
@@ -2247,6 +2248,7 @@ final class DragShareController {
                 && cancelled != null && cancelled.payload.isImage();
         activeImageDragStartedFromPreview = false;
         active = false;
+        cancelPreviewLayout();
         traceDiagnostic("DRAG_STOP", reason, "CANCELLED");
         if (session != null) OperationTrace.event(session.operationId, "gesture", "cancelled");
         cancelStaleInputWatchdog();
@@ -2405,8 +2407,15 @@ final class DragShareController {
         }
     }
 
+    private void cancelPreviewLayout() {
+        if (!previewLayoutScheduled) return;
+        Choreographer.getInstance().removeFrameCallback(previewLayoutFrame);
+        previewLayoutScheduled = false;
+    }
+
     private void applyPreviewLayout() {
         previewLayoutScheduled = false;
+        if (!active || destroyed || previewView == null) return;
         try {
             updateOverlayLayout(previewView, modernPreviewWindow, previewParams);
         } catch (RuntimeException error) {
@@ -2511,10 +2520,7 @@ final class DragShareController {
         traceDiagnostic("WINDOW_CLEANUP", animatePreviewExit ? "preview_exit_animation" : "remove_views",
                 active ? "DRAGGING" : "CLEANUP");
         cancelStaleInputWatchdog();
-        if (previewLayoutScheduled) {
-            Choreographer.getInstance().removeFrameCallback(previewLayoutFrame);
-            previewLayoutScheduled = false;
-        }
+        cancelPreviewLayout();
         cancelTargetQuery();
         cancelPreviewTargetLoad();
         cancelModernMenuDispose();

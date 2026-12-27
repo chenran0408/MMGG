@@ -11,19 +11,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -75,17 +71,7 @@ internal fun StashBatchCard(
     startDrag: (View, ClipData, View.DragShadowBuilder, Int) -> Boolean,
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier.fillMaxWidth().then(
-            if (selectedCount > 0) Modifier.border(
-                1.dp, MiuixTheme.colorScheme.primary.copy(alpha = .78f), RoundedCornerShape(20.dp))
-            else Modifier
-        ),
-        colors = CardDefaults.defaultColors(
-            color = if (selectedCount > 0) MiuixTheme.colorScheme.primary.copy(alpha = .12f)
-                else MiuixTheme.colorScheme.surfaceContainer.copy(alpha = .94f),
-        ),
-    ) {
+    TraySelectionCard(selectedCount > 0, modifier) {
         val mixedBatch = batch.any { it.kind == StashStore.KIND_IMAGE } &&
             batch.any { it.kind == StashStore.KIND_TEXT }
         if (mixedBatch && !selectionMode) {

@@ -1,8 +1,15 @@
 package com.leaf.hyperdragshare.codex
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,10 +19,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,15 +58,23 @@ internal class TrayContent(
 @Composable
 internal fun TrayFilters(current: TrayFilter, enabled: Boolean, onChange: (TrayFilter) -> Unit) {
     val colors = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
-    Row(Modifier.fillMaxWidth().selectableGroup().background(colors.surfaceContainer, shape).padding(3.dp)) {
-        TrayFilter.entries.forEach { option ->
-            val selected = option == current
-            Box(Modifier.weight(1f).heightIn(min = 38.dp).clip(shape)
-                .background(if (selected) colors.primary.copy(alpha = .14f) else Color.Transparent)
-                .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onChange(option) }),
-                contentAlignment = Alignment.Center) {
-                Text(option.label, fontSize = 13.sp, color = if (selected) colors.primary else colors.onSurface)
+    val shape = RoundedCornerShape(50)
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().background(colors.surfaceContainer, shape).padding(3.dp)) {
+        val width = maxWidth / TrayFilter.entries.size
+        val slide = animateDpAsState(width * current.ordinal, spring(.88f), label = "筛选位置")
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.offset { IntOffset(slide.value.roundToPx(), 0) }.width(width).fillMaxHeight()
+                .background(colors.primary.copy(alpha = .14f), shape))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            TrayFilter.entries.forEach { option ->
+                val selected = option == current
+                val tint by animateColorAsState(if (selected) colors.primary else colors.onSurface, spring(.9f))
+                Box(Modifier.weight(1f).heightIn(min = 38.dp).clip(shape)
+                    .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onChange(option) }),
+                    contentAlignment = Alignment.Center) {
+                    Text(option.label, fontSize = 13.sp, color = tint)
+                }
             }
         }
     }

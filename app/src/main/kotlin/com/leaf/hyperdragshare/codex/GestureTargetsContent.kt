@@ -2,6 +2,21 @@ package com.leaf.hyperdragshare.codex
 
 import com.hyperglass.ui.theme.LocalHyperTheme
 import com.hyperglass.ui.util.PageScaffold
+import com.hyperglass.ui.util.AppTabRow
+import com.hyperglass.ui.util.AppDialogButton
+import com.hyperglass.ui.util.AppDialogButtonRole
+import com.hyperglass.ui.util.FoldUnder
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
 import com.hyperglass.ui.util.AppCard
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.imePadding
@@ -75,10 +90,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import com.hyperglass.ui.util.AppDialog
 import top.yukonga.miuix.kmp.basic.TooltipAnchorPosition
@@ -140,6 +155,7 @@ internal fun TargetEditor(store: ConfigStore, group: String, onBack: () -> Unit)
     var vacancy by rememberSaveable { mutableStateOf<Int?>(null) }
     var placement by rememberSaveable { mutableStateOf(Placement.Append) }
     var reset by rememberSaveable { mutableStateOf(false) }
+    var showHelp by rememberSaveable { mutableStateOf(false) }
     var right by rememberSaveable { mutableStateOf(false) }
     val viewport = rememberSaveable(saver = HoneycombViewport.saver) { HoneycombViewport() }
     var tab by rememberSaveable { mutableStateOf(TargetPickerTab.Apps) }
@@ -259,17 +275,24 @@ internal fun TargetEditor(store: ConfigStore, group: String, onBack: () -> Unit)
             }
         },
         dialogs = {
-            AppDialog(show = reset, title = "恢复预设目标", summary = "替换本组目标和布局，保存后生效。",
+            AppDialog(show = showHelp, title = "布局操作说明",
+                summary = if (honeycomb) "点空位后从目录添加，双指缩放。长按拖动，或选中图标后点「移动」，再点空位移入或点另一图标交换。"
+                    else "长按图标拖动排序。点选图标后，选择「前插」或「替换」，再从目录选择目标。",
+                onDismissRequest = { showHelp = false }) {
+                AppDialogButton("知道了", onClick = { showHelp = false }, modifier = Modifier.fillMaxWidth(),
+                    role = AppDialogButtonRole.Primary)
+            }
+            AppDialog(show = reset, title = "恢复预设目标", summary = "将替换本组目标和布局，保存后无法恢复。",
                 onDismissRequest = { reset = false }) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(text = "取消", modifier = Modifier.weight(1f), onClick = { reset = false })
-                    TextButton(text = "恢复预设", modifier = Modifier.weight(1f), onClick = {
+                    AppDialogButton("取消", onClick = { reset = false }, modifier = Modifier.weight(1f))
+                    AppDialogButton("恢复预设", onClick = {
                         val preset = TargetDraft(store.presetTargets(honeycomb))
                         session.edit(if (honeycomb) preset.compact() else preset)
                         highlight()
                         viewport.reset()
                         reset = false
-                    })
+                    }, modifier = Modifier.weight(1f), role = AppDialogButtonRole.Destructive)
                 }
             }
         },
@@ -279,59 +302,71 @@ internal fun TargetEditor(store: ConfigStore, group: String, onBack: () -> Unit)
             val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             val preview: @Composable (Modifier) -> Unit = { modifier ->
                 AppCard(modifier = modifier, insideMargin = PaddingValues(0.dp)) {
-                    val hint = when {
-                        placement == Placement.Move -> "点空位移动，点图标交换"
-                        vacancy != null && !full -> "已选空位，点目录添加"
-                        active != null -> rows.getValue(active).label
-                        full -> "已满，点图标替换"
-                        honeycomb -> "点空位添加，双指缩放"
-                        else -> "长按拖动排序，点图标插入或替换"
+                    val mode = when (placement) {
+                        Placement.Move -> "移动"
+                        Placement.Insert -> "前插"
+                        Placement.Replace -> "替换"
+                        Placement.Append -> if (vacancy != null) "空位" else ""
                     }
                     val hidden = owners.size - shown.size
                     val count = "${shown.size}/$maximum" + if (hidden > 0) " · 隐藏 $hidden" else ""
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                        Text(count, fontSize = 12.sp, color = MiuixTheme.colorScheme.primary)
-                        Text(hint, Modifier.padding(start = 10.dp), fontSize = 12.sp,
+                    val accent = MiuixTheme.colorScheme.primary
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(count, Modifier.background(accent.copy(alpha = .1f), RoundedCornerShape(50))
+                            .padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 12.sp, color = accent)
+                        val label = listOfNotNull(mode.takeIf { it.isNotEmpty() }, active?.let { rows.getValue(it).label })
+                            .joinToString(" · ")
+                        Text(label, Modifier.weight(1f).padding(start = 8.dp), fontSize = 13.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TargetIconAction("布局操作说明", MiuixIcons.Symbol.Info.toImageVector(), onClick = { showHelp = true })
                     }
                     TargetCanvas(Modifier.fillMaxWidth().weight(1f), store, grid, shown, rows,
                         active, vacancy, !full || placement == Placement.Move, right, viewport, ::choose) { from, to ->
-                        if (grid != null) { session.edit(draft.moveCell(from, to)); highlight(grid.slots[from].owner) } else {
-                        session.edit(draft.moveFan(visible, from, to))
-                        highlight(shown[from])
+                        if (grid != null) {
+                            session.edit(draft.moveCell(from, to))
+                            highlight(grid.slots[from].owner)
+                        } else {
+                            session.edit(draft.moveFan(visible, from, to))
+                            highlight(shown[from])
                         }
                     }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (active != null) {
-                            if (!honeycomb && !full) {
-                                EditorAction(if (placement == Placement.Insert) "✓ 前插" else "前插") {
+                    val editing = active != null || vacancy != null
+                    AnimatedVisibility(visible = editing,
+                        enter = expandVertically(spring(.9f)) + fadeIn(spring(.9f)),
+                        exit = shrinkVertically(spring(.9f)) + fadeOut(spring(.9f))) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            if (active != null) {
+                                if (!honeycomb && !full) EditorAction("前插", chosen = placement == Placement.Insert) {
                                     placement = Placement.Insert
                                 }
+                                EditorAction("替换", chosen = placement == Placement.Replace) { placement = Placement.Replace }
+                                if (honeycomb) EditorAction("移动", chosen = placement == Placement.Move) { placement = Placement.Move }
+                                EditorAction("删除", destructive = true) {
+                                    session.edit(draft.remove(active))
+                                    highlight()
+                                }
                             }
-                            EditorAction(if (placement == Placement.Replace) "✓ 替换" else "替换") {
-                                placement = Placement.Replace
-                            }
-                            if (honeycomb) EditorAction("移动 / 交换") { placement = Placement.Move }
-                            EditorAction("删除") {
-                                session.edit(draft.remove(active))
-                                highlight()
-                            }
-                            EditorAction("取消选中") { highlight() }
-                        } else if (vacancy != null) EditorAction("取消选位") { highlight() }
-                        if (honeycomb) {
-                            EditorAction("−") { viewport.zoomBy(0.8f) }
-                            EditorAction("＋") { viewport.zoomBy(1.25f) }
-                            EditorAction("复位") { viewport.reset() }
-                            EditorAction("紧凑排列") {
-                                session.edit(draft.compact())
-                                viewport.reset()
-                                highlight()
-                            }
-                        } else {
-                            EditorAction(if (right) "切到左侧" else "切到右侧") { right = !right }
+                            EditorAction("取消") { highlight() }
                         }
-                        EditorAction("恢复预设") { reset = true }
+                    }
+                    FoldUnder(visible = !editing) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (honeycomb) {
+                                EditorAction("−") { viewport.zoomBy(0.8f) }
+                                EditorAction("＋") { viewport.zoomBy(1.25f) }
+                                EditorAction("复位") { viewport.reset() }
+                                EditorAction("紧凑排列") {
+                                    session.edit(draft.compact())
+                                    viewport.reset()
+                                    highlight()
+                                }
+                            } else {
+                                AppTabRow(listOf("左下角", "右下角"), if (right) 1 else 0, { right = it == 1 },
+                                    modifier = Modifier.width(with(LocalDensity.current) { 168.sp.toDp() }), contour = true)
+                            }
+                            EditorAction("恢复预设") { reset = true }
+                        }
                     }
                 }
             }
@@ -359,15 +394,23 @@ internal fun TargetEditor(store: ConfigStore, group: String, onBack: () -> Unit)
                 Column(modifier) {
                     search()
                     if (!keyboard) {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                            listOf("全部", "个人", "系统", "双开", "快捷方式").forEachIndexed { index, label ->
-                                val current = if (tab == TargetPickerTab.Shortcuts) 4 else category.ordinal
-                                EditorAction(if (current == index) "✓ $label" else label) {
-                                    tab = if (index == 4) TargetPickerTab.Shortcuts else TargetPickerTab.Apps
-                                    if (index < 4) category = AppCategory.entries[index]
-                                    if (index == 4) store.requestShortcutCatalog()
-                                    if (index == 3) store.requestActivityCatalog()
+                        val density = LocalDensity.current
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                            val tabs = listOf("全部", "个人", "系统", "双开", "快捷方式")
+                            val selectedTab = if (tab == TargetPickerTab.Shortcuts) 4 else category.ordinal
+                            val onSelect: (Int) -> Unit = { index ->
+                                tab = if (index == 4) TargetPickerTab.Shortcuts else TargetPickerTab.Apps
+                                if (index < 4) category = AppCategory.entries[index]
+                                if (index == 4) store.requestShortcutCatalog()
+                                if (index == 3) store.requestActivityCatalog()
+                            }
+                            val minWidth = (290f * density.fontScale).dp
+                            if (minWidth > maxWidth) {
+                                Box(Modifier.horizontalScroll(rememberScrollState())) {
+                                    AppTabRow(tabs, selectedTab, onSelect, modifier = Modifier.width(minWidth), contour = true)
                                 }
+                            } else {
+                                AppTabRow(tabs, selectedTab, onSelect, modifier = Modifier.fillMaxWidth(), contour = true)
                             }
                         }
                     }
@@ -430,10 +473,23 @@ internal fun TargetEditor(store: ConfigStore, group: String, onBack: () -> Unit)
 private enum class Placement { Append, Insert, Replace, Move }
 
 @Composable
-private fun EditorAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Text(label, modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
-        .padding(horizontal = 10.dp, vertical = 10.dp), fontSize = 14.sp,
-        color = if (enabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+private fun EditorAction(
+    label: String,
+    enabled: Boolean = true,
+    chosen: Boolean? = null,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    val tint = when {
+        !enabled -> colors.onSurfaceVariantSummary
+        destructive -> colors.error
+        else -> colors.primary
+    }
+    val shape = RoundedCornerShape(50)
+    val highlight = if (chosen == true) Modifier.background(tint.copy(alpha = .12f), shape) else Modifier
+    Text(label, modifier = highlight.clip(shape).semantics { if (chosen != null) selected = chosen }
+        .clickable(enabled = enabled, onClick = onClick).padding(10.dp), fontSize = 14.sp, color = tint)
 }
 @Composable
 private fun TargetIconAction(
@@ -482,7 +538,7 @@ private suspend fun loadPickerRows(context: Context, store: ConfigStore, saved: 
         val component = ComponentName(info.packageName, info.name)
         val target = AppTarget(component.flattenToString())
         val (label, labelIssue) = try {
-            (result.loadLabel(pm)?.toString()?.takeIf(String::isNotBlank) ?: info.packageName) to null
+            result.loadLabel(pm).toString().ifBlank { info.packageName } to null
         } catch (_: Resources.NotFoundException) {
             info.packageName to "名称资源不可用"
         }

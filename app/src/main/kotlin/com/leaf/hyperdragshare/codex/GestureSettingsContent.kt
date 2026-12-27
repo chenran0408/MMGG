@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.res.Configuration
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -203,6 +205,7 @@ internal fun gestureSettingEntries(
         title: String,
         summary: String,
         icon: ImageVector = settingGroupIcon(currentModule, currentGroup),
+        searchTerms: String = summary,
         open: (() -> Unit)? = null,
         draw: @Composable (Boolean) -> Unit,
     ) {
@@ -219,7 +222,7 @@ internal fun gestureSettingEntries(
             module = currentModule,
             group = currentGroup,
             summary = summary,
-            keywords = keywords(currentGroup, title, summary),
+            keywords = keywords(currentGroup, title, searchTerms),
             icon = icon,
             enabled = prerequisite == null,
             prerequisite = prerequisite,
@@ -228,7 +231,7 @@ internal fun gestureSettingEntries(
         )
     }
 
-    fun bool(title: String, summary: String, key: String, default: Boolean) {
+    fun bool(title: String, summary: String, key: String, default: Boolean, searchTerms: String = summary) {
         val icon = when (key) {
             C.KEY_HAPTIC -> MiuixIcons.Symbol.HapticIntensity.toImageVector()
             C.KEY_HIDE_SYSTEM_RECENTS_CLEAR -> MiuixIcons.Symbol.Hide.toImageVector()
@@ -237,7 +240,7 @@ internal fun gestureSettingEntries(
             C.KEY_BOTTOM_PORTRAIT_HONEYCOMB_FREEFORM, C.KEY_BOTTOM_LANDSCAPE_HONEYCOMB_FREEFORM -> MiuixIcons.Symbol.SmallWindow.toImageVector()
             else -> settingGroupIcon(currentModule, currentGroup)
         }
-        register(key, title, summary, icon) { enabled ->
+        register(key, title, summary, icon, searchTerms = searchTerms) { enabled ->
             GestureBooleanPreference(context, store, prefs, localValues, revision, key, title, summary, default, enabled)
         }
     }
@@ -264,7 +267,7 @@ internal fun gestureSettingEntries(
 
     fun targetAction(id: String, title: String, summary: String, target: String) {
         val open = { onManageTargets(target) }
-        register(id, title, summary, MiuixIcons.Symbol.GridView.toImageVector(), open) { enabled ->
+        register(id, title, summary, MiuixIcons.Symbol.GridView.toImageVector(), open = open) { enabled ->
             ArrowPreference(title = title, enabled = enabled, onClick = open)
         }
     }
@@ -273,14 +276,12 @@ internal fun gestureSettingEntries(
         currentModule = SettingModule.GENERAL
         currentGroup = "工具与诊断"
         val resetTitle = "恢复手势与小窗参数"
-        val resetSummary = "保留已选应用、排序和快捷方式"
         entries += SettingEntry(
             id = "gesture_reset_tuning", title = resetTitle,
             module = currentModule, group = currentGroup,
-            summary = resetSummary,
-            keywords = "重置 默认 恢复",
+            keywords = "重置 默认 恢复 已选应用 排序 快捷方式",
             icon = MiuixIcons.Symbol.Reset.toImageVector(),
-            content = { enabled -> GestureResetPreference(context, store, localValues, revision, resetTitle, resetSummary, enabled) },
+            content = { enabled -> GestureResetPreference(context, store, localValues, revision, resetTitle, enabled) },
         )
     }
 
@@ -290,15 +291,34 @@ internal fun gestureSettingEntries(
     bool("隐藏最近任务清理按钮", "仅在支持此功能的小米系统桌面或 HyperOS 4 系统界面生效",
         C.KEY_HIDE_SYSTEM_RECENTS_CLEAR, C.DEFAULT_HIDE_SYSTEM_RECENTS_CLEAR)
     bool("显示当前应用名称", "", C.KEY_SHOW_SELECTED_APP_NAME, C.DEFAULT_SHOW_SELECTED_APP_NAME)
-    bool("更多应用增强面板", "关闭后使用搜索列表", C.KEY_MORE_APPS_ENHANCED, C.DEFAULT_MORE_APPS_ENHANCED)
+    bool("更多应用增强面板", "", C.KEY_MORE_APPS_ENHANCED, C.DEFAULT_MORE_APPS_ENHANCED, searchTerms = "搜索列表")
     bool("强制圆形图标", "", C.KEY_FORCE_CIRCULAR_ICONS, C.DEFAULT_FORCE_CIRCULAR_ICONS)
     chooser("图标旋转形变", listOf("关闭", "轻微", "标准", "明显"), C.KEY_SELECTION_TRANSFORM_LEVEL, C.DEFAULT_SELECTION_TRANSFORM_LEVEL)
     currentGroup = "底角触发"
-    register("bottom_corner_preview", "触发范围预览", "拖动调整底角热区", MiuixIcons.Symbol.Show.toImageVector()) { enabled ->
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+    register("bottom_corner_preview", "触发范围预览", "拖动调整底角热区", MiuixIcons.Symbol.Show.toImageVector(),
+        searchTerms = "拖动调整底角热区 保存触发范围 取消") { enabled ->
+        val pending = LocalGesturesRestartPending.current
+        val dirty = zone != savedZone()
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BottomCornerTriggerEditor(zone, directionEnabled(false), directionEnabled(true)) { zone = it }
             TextButton(text = if (previewVisible) "结束屏幕预览" else "全屏实际尺寸预览", enabled = previewPageActive && enabled,
                 onClick = if (previewVisible) stopPreview else startPreview)
+            AnimatedVisibility(visible = dirty) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(text = "取消", onClick = { zone = savedZone(); stopPreview() })
+                    TextButton(text = "保存触发范围", enabled = enabled && dirty,
+                        colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
+                            store.setBottomCornerZone(zone.width, zone.height, zone.gap, zone.distance, zone.left, zone.right)
+                            revision.intValue++
+                            stopPreview()
+                            showGestureConfigSaved(context, pending)
+                        })
+                }
+            }
         }
     }
     register(C.KEY_BOTTOM_LEFT_ENABLED, "左底角触发", "") { enabled ->
@@ -318,19 +338,6 @@ internal fun gestureSettingEntries(
     zoneSlider(C.KEY_HOT_HEIGHT_PERCENT, "触发区高度", 3, C.MAX_HOT_HEIGHT_PERCENT, { zone.height }) { zone = zone.copy(height = it) }
     zoneSlider(C.KEY_HOT_BOTTOM_GAP_DP, "触发区距屏幕底边", C.MIN_HOT_BOTTOM_GAP_DP, C.MAX_HOT_BOTTOM_GAP_DP, { zone.gap }) { zone = zone.copy(gap = it) }
     zoneSlider(C.KEY_TRIGGER_PERCENT, "一段扇形距离", 6, 24, { zone.distance }) { zone = zone.copy(distance = it) }
-    register("bottom_zone_save", "保存触发范围", "") { enabled ->
-        val pending = LocalGesturesRestartPending.current
-        val dirty = zone != savedZone()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            TextButton(text = "取消", modifier = Modifier.weight(1f), onClick = { zone = savedZone(); stopPreview() })
-            TextButton(text = "保存触发范围", modifier = Modifier.weight(1f), enabled = enabled && dirty, onClick = {
-                store.setBottomCornerZone(zone.width, zone.height, zone.gap, zone.distance, zone.left, zone.right)
-                revision.intValue++
-                stopPreview()
-                showGestureConfigSaved(context, pending)
-            })
-        }
-    }
     bool("竖屏底角手势", "", C.KEY_BOTTOM_PORTRAIT_ENABLED, C.DEFAULT_BOTTOM_PORTRAIT_ENABLED)
     bool("横屏底角手势", "", C.KEY_BOTTOM_LANDSCAPE_ENABLED, C.DEFAULT_BOTTOM_LANDSCAPE_ENABLED)
     bool("竖屏二段蜂巢", "底角扇形外继续上滑打开蜂巢", C.KEY_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED, C.DEFAULT_BOTTOM_PORTRAIT_SECOND_STAGE_ENABLED)
@@ -389,7 +396,7 @@ internal fun gestureSettingEntries(
     currentGroup = "启动行为"
     bool("通知栏小窗启动", "", C.KEY_NOTIFICATION_FREEFORM_ENABLED, C.DEFAULT_NOTIFICATION_FREEFORM_ENABLED)
     bool("迷你小窗媒体控件", "", C.KEY_MINI_MEDIA_CONTROLS_ENABLED, C.DEFAULT_MINI_MEDIA_CONTROLS_ENABLED)
-    bool("迷你小窗自动静音", "需先启用媒体控件", C.KEY_MINI_MEDIA_AUTO_MUTE, C.DEFAULT_MINI_MEDIA_AUTO_MUTE)
+    bool("迷你小窗自动静音", "", C.KEY_MINI_MEDIA_AUTO_MUTE, C.DEFAULT_MINI_MEDIA_AUTO_MUTE, searchTerms = "媒体控件")
     bool("移除小窗黑名单", "", C.KEY_REMOVE_FREEFORM_BLACKLIST, C.DEFAULT_REMOVE_FREEFORM_BLACKLIST)
     bool("放宽小窗数量限制", "", C.KEY_REMOVE_FREEFORM_COUNT_LIMIT, C.DEFAULT_REMOVE_FREEFORM_COUNT_LIMIT)
     currentGroup = "窗体布局"
@@ -584,12 +591,11 @@ private fun GestureResetPreference(
     localValues: MutableMap<String, Any>,
     revision: MutableIntState,
     title: String,
-    summary: String,
     enabled: Boolean,
 ) {
     val pending = LocalGesturesRestartPending.current
     var showConfirmation by remember { mutableStateOf(false) }
-    ArrowPreference(title = title, summary = summary, enabled = enabled,
+    ArrowPreference(title = title, enabled = enabled,
         onClick = { showConfirmation = true })
     OverlayDialog(
         show = showConfirmation,
